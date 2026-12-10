@@ -170,7 +170,10 @@ function showHub(){
   const os=ordersSession();
   $('ordersLock').classList.toggle('hidden',!!os);
   $('hubUser').textContent=(os&&os.username)||localStorage.getItem('alalmie_admin_user')||'';
-  $('hubNote').textContent=os?'':'لوحة الطلبات محتاجة باسورد حسابها مرة واحدة — دوس على المربع.';
+  const fail=os?null:ordersFailInfo();
+  $('ordersLock').textContent=os?'':'🔒 '+(fail?fail.reason:'يحتاج دخول');
+  $('hubNote').innerHTML=os?'':('لوحة الطلبات ما دخلتش تلقائي'+(fail?': <b>'+esc(fail.reason)+'</b>':'')+
+    '.<br>دوس على المربع وادخل بنفس البيانات'+(fail&&fail.detail?'<br><small style="direction:ltr;display:inline-block;opacity:.6">'+esc(fail.detail)+'</small>':''));
   show('vHub');
 }
 
@@ -180,7 +183,7 @@ $('loginForm').addEventListener('submit',async e=>{
   const u=$('lUser').value.trim(),p=$('lPass').value,remember=$('lRemember').checked;
   localStorage.setItem(REMEMBER_KEY,remember?'1':'0');
   // both systems at once with the same username + password
-  const [cat,ord]=await Promise.allSettled([catalogLogin(u,p),ordersLogin(u,p,remember)]);
+  const [cat,ord]=await Promise.allSettled([catalogLogin(u,p),ordersLoginWithRetry(u,p,remember)]);
   if(cat.status==='rejected'){
     $('lErr').textContent='اسم المستخدم أو كلمة السر غلط';btn.disabled=false;return;
   }
