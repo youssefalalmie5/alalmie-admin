@@ -6,8 +6,10 @@
 - لو ظهر أثناء التنفيذ حاجة تغيّر الخطة المتفق عليها (بيانات هتتمسح، قرار تصميم جديد)، وقّف واسأل.
 - القراءة والفحص (قراءة الكود، استعلامات SELECT) مسموحة بدون إذن.
 
-## ملاحظات المشروع
-- الموقع static: `index.html` + `app.js` + `styles.css` + `sw.js` (network-first).
+## ملاحظات المشروع (ريبو الإدارة alalmie-admin)
+- تطبيق الإدارة الموحّد: `index.html` (دخول + مربعين) و`tools/` (الإدارة) و`orders/` (الطلبات) و`shared.js` (تسجيل الدخول المشترك).
+- **النشر من فرع `gh-pages`**: بعد أي رفع على `main` لازم `git push origin main:gh-pages`.
+- المتجر في ريبو `-Alalmie-Store`: `index.html` + `app.js` + `styles.css` + `sw.js` (network-first).
 - الكتالوج في مشروع Supabase `lbqgugoogcokmokdbyqx`.
-- لوحة الطلبات `admin/index.html` على مشروع Supabase تاني (`qlcywjjelhjykidecsbo`).
+- لوحة الطلبات (`orders/`) على مشروع Supabase تاني (`qlcywjjelhjykidecsbo`).
 - لا يوجد نظام موظفين/صلاحيات — مستخدم إدارة واحد (المالك).
