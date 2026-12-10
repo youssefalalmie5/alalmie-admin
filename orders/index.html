@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>لوحة إدارة العالمي - Alalmie Admin</title>
-<link rel="manifest" href="manifest.json">
+<link rel="manifest" href="../manifest.json">
 <meta name="theme-color" content="#060b18">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -280,6 +280,7 @@ details.tool-det[open] summary::before{transform:rotate(-90deg)}
       <button class="burger" onclick="toggleSidebar()">☰</button>
       <div class="header-title" id="headerTitle"></div>
       <input class="header-search" id="searchInput" type="search" placeholder="بحث..." oninput="renderTab()" style="display:none">
+      <a class="hbtn" href="../" title="الرئيسية" style="text-decoration:none;display:grid;place-items:center">🏠</a>
       <button class="hbtn" onclick="refreshData()" title="تحديث" id="refreshBtn">↻</button>
     </div>
     <div class="stats" id="statsRow"></div>
@@ -289,6 +290,8 @@ details.tool-det[open] summary::before{transform:rotate(-90deg)}
 
 <div class="toast" id="toast"></div>
 
+<script src="../vendor/supabase.js"></script>
+<script src="../shared.js"></script>
 <script>
 const SB_URL='https://qlcywjjelhjykidecsbo.supabase.co';
 const SB_KEY='sb_publishable_VgARueC39cf49KljvmP0GA_IvJpy46x';
@@ -300,7 +303,7 @@ const ORDER_STATUS_AR={pending:'قيد الانتظار',paid:'مدفوع',proce
 const SUB_STATUS_AR={active:'نشط',expired:'منتهي',cancelled:'ملغي'};
 const ORDER_FILTERS=[['all','الكل'],['proof','إثبات مرفوع'],['pending','قيد الانتظار'],['paid','مدفوع'],['processing','قيد التنفيذ'],['completed','مكتمل'],['cancelled','ملغي']];
 const ORDER_NEXT={pending:[['paid','قبول الدفع','ok'],['cancelled','إلغاء','danger']],paid:[['processing','بدء التنفيذ','ok'],['refunded','استرداد','danger']],processing:[['completed','تم التسليم','ok']],completed:[],cancelled:[],refunded:[]};
-const TABS=[['orders','📦','الطلبات'],['customers','👥','العملاء'],['subs','🔑','الاشتراكات'],['store','🏪','المتجر'],['logs','📋','سجل الطلبات'],['tools','⚙️','أدوات']];
+const TABS=[['orders','📦','الطلبات'],['customers','👥','العملاء'],['subs','🔑','الاشتراكات'],['store','🏪','المتجر'],['logs','📋','سجل الطلبات']]; // tools/prices now live in 'الإدارة'
 
 function esc(s){const d=document.createElement('div');d.textContent=s;return d.innerHTML;}
 function money(v){return Number(v||0).toLocaleString('ar-EG')+' ج.م';}
@@ -334,7 +337,7 @@ async function getToken(){
   if(!session.refresh_token)return null;
   const r=await fetch(SB_URL+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:session.refresh_token})});
   const d=await r.json().catch(()=>({}));
-  if(!r.ok){signOut();return null;}
+  if(!r.ok){ordersExpired();return null;}
   session={...session,access_token:d.access_token,refresh_token:d.refresh_token||session.refresh_token};
   saveSession(localStorage.getItem('alalmie_admin_remember')==='1');
   return session.access_token;
@@ -365,16 +368,21 @@ async function doLogin(e){
     await initApp();
   }catch(err){$('loginErr').textContent=err.message;btn.disabled=false;}
 }
-function signOut(){
-  if(session?.access_token)fetch(SB_URL+'/auth/v1/logout',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+session.access_token}}).catch(()=>{});
+function ordersExpired(){
+  // only the orders account expired: forget it and go back to the main screen (الإدارة stays signed in)
   session=null;adminData=null;
-  localStorage.removeItem('alalmie_admin_session');sessionStorage.removeItem('alalmie_admin_session');localStorage.removeItem('alalmie_admin_remember');
-  $('loginScreen').style.display='';$('appShell').classList.remove('on');
+  localStorage.removeItem('alalmie_admin_session');sessionStorage.removeItem('alalmie_admin_session');
+  location.replace('../');
+}
+function signOut(){
+  // sign out of everything (orders + الإدارة) and go back to the main login
+  session=null;adminData=null;
+  signOutEverything().finally(()=>location.replace('../'));
 }
 
 /* ── Data ── */
 async function loadData(){
-  const token=await getToken();if(!token){signOut();return;}
+  const token=await getToken();if(!token){ordersExpired();return;}
   const [customers,orders,subs,codes,logs]=await Promise.all([
     restGet('customer_profiles?select=*&order=created_at.desc&limit=500',token),
     restGet('orders?select=*&order=created_at.desc&limit=500',token),

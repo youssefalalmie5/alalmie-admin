@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "إدارة الأدوات — العالمي Store",
-  "short_name": "إدارة الأدوات",
-  "description": "إدارة أدوات وأسعار العالمي Store",
+  "name": "إدارة العالمي Store",
+  "short_name": "إدارة العالمي",
+  "description": "إدارة الأدوات والطلبات — العالمي Store",
   "lang": "ar",
   "dir": "rtl",
   "start_url": "./",

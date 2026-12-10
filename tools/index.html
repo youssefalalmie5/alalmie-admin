@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#0a0a0f">
-<link rel="manifest" href="manifest.json">
+<link rel="manifest" href="../manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -175,9 +175,9 @@ ol.steps{padding-right:18px;color:var(--dim);font-size:13px;margin-top:8px}
   <div class="hdr">
     <div class="wrap">
       <div class="hdr-row">
-        <h1>🛠️ إدارة الأدوات</h1>
+        <h1>🛠️ الإدارة</h1>
         <button class="icon-btn" title="تحديث" onclick="loadAll()">↻</button>
-        <button class="icon-btn" title="الأمان" onclick="openSecurity()">🔐</button>
+        <a class="icon-btn" title="الرئيسية" href="../" style="text-decoration:none">🏠</a>
         <button class="icon-btn" title="خروج" onclick="signOut()">🚪</button>
       </div>
       <div class="stats">
@@ -256,19 +256,11 @@ ol.steps{padding-right:18px;color:var(--dim);font-size:13px;margin-top:8px}
 <div class="toast" id="toast"></div>
 
 <script src="../vendor/supabase.js"></script>
+<script src="../shared.js"></script>
 <script>
 const SB_URL='https://lbqgugoogcokmokdbyqx.supabase.co';
 const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxicWd1Z29vZ2Nva21va2RieXF4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYyNTY4MzEsImV4cCI6MjExMTgzMjgzMX0.-nrfx9d1TfE791si4eEamNhMmemyd1t6DRVM65723Hc';
-// "Remember me" (on by default): keep the session on this device (localStorage, survives closing the
-// app and every site update) — off: keep it only until the app/tab is closed (sessionStorage)
-const REMEMBER_KEY='alalmie_admin_remember';
-const rememberOn=()=>localStorage.getItem(REMEMBER_KEY)!=='0';
-const authStore={
-  getItem:k=>localStorage.getItem(k)??sessionStorage.getItem(k),
-  setItem:(k,v)=>{const keep=rememberOn();(keep?localStorage:sessionStorage).setItem(k,v);(keep?sessionStorage:localStorage).removeItem(k);},
-  removeItem:k=>{localStorage.removeItem(k);sessionStorage.removeItem(k);}
-};
-const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'alalmie_catalog_admin',storage:authStore}});
+const sb=catalogSb; // shared sign-in (../shared.js)
 
 let CATS=[],TOOLS=[],PLANS=[],curCat='all';
 let ed=null;            // tool being edited: {id,key,name,category_key,active,logo_url,...}
@@ -281,18 +273,15 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 function toast(msg,bad){const t=$('toast');t.textContent=msg;t.className='toast show'+(bad?' bad':'');clearTimeout(t._t);t._t=setTimeout(()=>t.className='toast',2600);}
 function show(v){['vLogin','vEnroll','vMfa','vApp'].forEach(x=>$(x).classList.toggle('hidden',x!==v));}
 function fmt(v){v=Number(v);return Number.isInteger(v)?v.toLocaleString('en-US'):v.toLocaleString('en-US',{maximumFractionDigits:2});}
-const STORE_URL='https://youssefalalmie5.github.io/-Alalmie-Store/';
 function logoSrc(u){return !u?'':(/^(https?:|data:|blob:)/.test(u)?u:STORE_URL+u.replace(/^\//,''));}
 
 // ================= auth =================
 async function route(){
   const {data:{session}}=await sb.auth.getSession();
-  if(!session){show('vLogin');return;}
+  if(!session){location.replace('../');return;}
   const {data:aal,error}=await sb.auth.mfa.getAuthenticatorAssuranceLevel();
-  if(error){await sb.auth.signOut();show('vLogin');return;}
-  if(aal.currentLevel==='aal2'){show('vApp');loadAll();return;}
-  if(aal.nextLevel==='aal2'){show('vMfa');setTimeout(()=>$('mCode').focus(),50);return;}
-  startEnroll(false);   // no authenticator linked yet
+  if(error||aal.currentLevel!=='aal2'){location.replace('../');return;}
+  show('vApp');loadAll();
 }
 
 $('loginForm').addEventListener('submit',async e=>{
@@ -368,7 +357,7 @@ $('mfaForm').addEventListener('submit',async e=>{
   $('mBtn').disabled=false;
 });
 
-async function signOut(){await sb.auth.signOut();closeEditor(true);closeSecurity();show('vLogin');}
+async function signOut(){await signOutEverything();location.replace('../');}
 
 async function openSecurity(){
   $('vSec').classList.remove('hidden');
@@ -609,8 +598,7 @@ function previewTool(){
   window.open(STORE_URL+'?tool='+encodeURIComponent(t.key),'_blank','noopener');
 }
 
-$('lRemember').checked=rememberOn();
-sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_OUT')show('vLogin');});
+sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_OUT')location.replace('../');});
 route();
 </script>
 </body>
