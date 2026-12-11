@@ -113,6 +113,29 @@ ol.steps{padding-right:18px;color:var(--dim);font-size:13px;margin-top:8px}
 .toast.bad{border-color:var(--bad)}
 .empty{text-align:center;color:var(--dim);padding:40px 0;grid-column:1/-1}
 .factor{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
+/* sort list */
+.sort-item{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:6px}
+.sort-item .si-logo{width:36px;height:36px;border-radius:10px;object-fit:contain;flex-shrink:0}
+.sort-item .si-logo-t{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;font-size:12px;font-weight:800;color:#fff;flex-shrink:0}
+.sort-item .si-name{flex:1;font-size:13px;font-weight:600}
+.sort-item .si-off{color:var(--bad);font-size:11px}
+.sort-arrows{display:flex;flex-direction:column;gap:2px}
+.sort-arrows button{width:28px;height:22px;border-radius:6px;background:var(--card2);border:1px solid var(--line);display:grid;place-items:center;cursor:pointer;font-size:12px;color:var(--text)}
+.sort-arrows button:disabled{opacity:.3;cursor:default}
+/* offers admin */
+.of-card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px;cursor:pointer}
+.of-card:active{opacity:.85}
+.of-top{display:flex;align-items:center;gap:10px}
+.of-top .of-name{flex:1;font-weight:700;font-size:14px}
+.of-top .of-badge{font-size:11px;padding:3px 8px;border-radius:8px;font-weight:700}
+.of-top .of-badge.on{background:rgba(34,197,94,.15);color:var(--ok)}
+.of-top .of-badge.off{background:rgba(239,68,68,.15);color:var(--bad)}
+.of-prices{display:flex;gap:8px;align-items:baseline;margin-top:6px;font-size:13px}
+.of-prices .old{text-decoration:line-through;color:var(--dim)}
+.of-prices .new{font-weight:800;color:var(--ok)}
+.of-prices .disc{color:var(--bad);font-size:12px}
+.of-exp{font-size:11px;color:var(--warn);margin-top:4px}
+.of-empty{text-align:center;color:var(--dim);padding:40px 0}
 </style>
 </head>
 <body>
@@ -187,7 +210,9 @@ ol.steps{padding-right:18px;color:var(--dim);font-size:13px;margin-top:8px}
       </div>
       <div class="tools-bar">
         <input id="q" type="search" placeholder="ابحث باسم الأداة..." oninput="renderGrid()">
-        <button class="btn main" onclick="openEditor(null)">+ أداة جديدة</button>
+        <button class="btn" onclick="openSort()">↕ ترتيب</button>
+        <button class="btn" onclick="openOffersAdmin()">🏷️ عروض</button>
+        <button class="btn main" onclick="openEditor(null)">+ أداة</button>
       </div>
       <div class="chips" id="chips"></div>
     </div>
@@ -251,6 +276,67 @@ ol.steps{padding-right:18px;color:var(--dim);font-size:13px;margin-top:8px}
       <button class="btn block" style="margin-top:12px" onclick="startEnroll(true)">+ ربط جهاز تاني</button>
     </div>
   </div>
+</div>
+
+<!-- sort tools -->
+<div class="sheet hidden" id="vSort">
+  <div class="sheet-hdr"><div class="wrap">
+    <button class="icon-btn" onclick="closeSort()">✕</button>
+    <h2>ترتيب الأدوات في الموقع</h2>
+  </div></div>
+  <div class="wrap">
+    <div class="muted" style="margin-bottom:10px">الترتيب هنا هو نفس الترتيب اللي بيظهر للعميل في الموقع. اسحب بالسهام ⬆⬇</div>
+    <div class="sort-filter" style="margin-bottom:10px">
+      <select id="sortCatFilter" onchange="renderSortList()"></select>
+    </div>
+    <div id="sortList"></div>
+  </div>
+  <div class="foot"><div class="wrap">
+    <button class="btn" onclick="closeSort()">إلغاء</button>
+    <button class="btn main" id="sortSave" onclick="saveSort()">💾 حفظ الترتيب</button>
+  </div></div>
+</div>
+
+<!-- offers admin -->
+<div class="sheet hidden" id="vOffers">
+  <div class="sheet-hdr"><div class="wrap">
+    <button class="icon-btn" onclick="closeOffersAdmin()">✕</button>
+    <h2>إدارة العروض</h2>
+    <button class="btn main" onclick="openOfferEditor(null)">+ عرض جديد</button>
+  </div></div>
+  <div class="wrap">
+    <div id="offersList"></div>
+  </div>
+</div>
+
+<!-- offer editor -->
+<div class="sheet hidden" id="vOfferEdit">
+  <div class="sheet-hdr"><div class="wrap">
+    <button class="icon-btn" onclick="closeOfferEditor()">✕</button>
+    <h2 id="ofEdTitle">عرض جديد</h2>
+  </div></div>
+  <div class="wrap">
+    <div class="sec">
+      <label class="f">اختار الأداة</label>
+      <select id="ofTool" onchange="fillOfferPlans()"></select>
+      <label class="f">اختار الباقة</label>
+      <select id="ofPlan"></select>
+      <label class="f">سعر العرض (بالجنيه)</label>
+      <input id="ofPrice" inputmode="decimal" dir="ltr" placeholder="السعر بعد الخصم">
+      <div class="muted" id="ofOrigPrice" style="margin-top:4px"></div>
+      <label class="f">تاريخ انتهاء العرض (اختياري)</label>
+      <input id="ofExpiry" type="datetime-local" dir="ltr">
+      <div class="active-row" style="margin-top:14px">
+        <div><b>العرض فعّال</b></div>
+        <label class="tg"><input type="checkbox" id="ofActive" checked><span></span></label>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><div class="wrap">
+    <button class="btn" onclick="closeOfferEditor()">إلغاء</button>
+    <button class="btn bad" id="ofDel" onclick="deleteOffer()" style="display:none">🗑️ حذف</button>
+    <button class="btn main" id="ofSave" onclick="saveOffer()">💾 حفظ</button>
+  </div></div>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -596,6 +682,156 @@ function previewTool(){
   if(!t.active){toast('الأداة متوقفة — شغّلها واحفظ عشان تظهر في المعاينة',true);return;}
   if(isDirty())toast('المعاينة بتعرض آخر نسخة محفوظة');
   window.open(STORE_URL+'?tool='+encodeURIComponent(t.key),'_blank','noopener');
+}
+
+// ================= sort tools =================
+let sortTools=[];
+function openSort(){
+  sortTools=TOOLS.map(t=>({id:t.id,name:t.name,logo_url:t.logo_url,logo_text:t.logo_text,logo_bg:t.logo_bg,category_key:t.category_key,active:t.active,sort_order:t.sort_order||0}));
+  sortTools.sort((a,b)=>(a.sort_order||0)-(b.sort_order||0));
+  const sel=$('sortCatFilter');
+  sel.innerHTML='<option value="all">كل الأقسام</option>'+CATS.map(c=>'<option value="'+esc(c.key)+'">'+esc(c.name_ar)+'</option>').join('');
+  renderSortList();
+  $('vSort').classList.remove('hidden');document.body.style.overflow='hidden';
+}
+function closeSort(){$('vSort').classList.add('hidden');document.body.style.overflow='';}
+function renderSortList(){
+  const cat=$('sortCatFilter').value;
+  const list=cat==='all'?sortTools:sortTools.filter(t=>t.category_key===cat);
+  $('sortList').innerHTML=list.length?list.map((t,i)=>{
+    const logo=t.logo_url?'<img class="si-logo" src="'+esc(logoSrc(t.logo_url))+'" alt="">':'<div class="si-logo-t" style="background:'+esc(t.logo_bg||'#7C4DFF')+'">'+esc(t.logo_text||t.name.slice(0,2))+'</div>';
+    return '<div class="sort-item" data-id="'+t.id+'">'+logo+
+      '<div class="si-name">'+esc(t.name)+(t.active?'':' <span class="si-off">(متوقفة)</span>')+'</div>'+
+      '<div class="sort-arrows">'+
+      '<button'+(i===0?' disabled':'')+' onclick="sortMove(\''+t.id+'\',-1)">▲</button>'+
+      '<button'+(i===list.length-1?' disabled':'')+' onclick="sortMove(\''+t.id+'\',1)">▼</button>'+
+      '</div></div>';
+  }).join(''):'<div class="empty">مفيش أدوات</div>';
+}
+function sortMove(id,dir){
+  const cat=$('sortCatFilter').value;
+  const list=cat==='all'?sortTools:sortTools.filter(t=>t.category_key===cat);
+  const idx=list.findIndex(t=>t.id===id);
+  if(idx<0)return;
+  const swap=idx+dir;
+  if(swap<0||swap>=list.length)return;
+  const a=list[idx],b=list[swap];
+  const tmp=a.sort_order;a.sort_order=b.sort_order;b.sort_order=tmp;
+  if(a.sort_order===b.sort_order)b.sort_order+=dir;
+  sortTools.sort((x,y)=>(x.sort_order||0)-(y.sort_order||0));
+  renderSortList();
+}
+async function saveSort(){
+  const btn=$('sortSave');btn.disabled=true;btn.textContent='جاري الحفظ...';
+  try{
+    for(let i=0;i<sortTools.length;i++){
+      const t=sortTools[i];
+      if(t.sort_order!==i){
+        t.sort_order=i;
+        const {error}=await sb.from('catalog_tools').update({sort_order:i}).eq('id',t.id);
+        if(error)throw error;
+      }
+    }
+    await loadAll();toast('✓ الترتيب اتحفظ');closeSort();
+  }catch(e){toast('ما اتحفظش: '+friendlyErr(e),true);}
+  btn.disabled=false;btn.textContent='💾 حفظ الترتيب';
+}
+
+// ================= offers admin =================
+let OFFERS_DATA=[],editOffer=null;
+async function loadOffers(){
+  const {data,error}=await sb.from('catalog_offers').select('id,plan_id,offer_price,expires_at,active,created_at').order('created_at',{ascending:false});
+  if(error){toast('تعذّر تحميل العروض: '+friendlyErr(error),true);return;}
+  OFFERS_DATA=data||[];
+}
+function openOffersAdmin(){
+  loadOffers().then(renderOffersList);
+  $('vOffers').classList.remove('hidden');document.body.style.overflow='hidden';
+}
+function closeOffersAdmin(){$('vOffers').classList.add('hidden');document.body.style.overflow='';}
+function renderOffersList(){
+  if(!OFFERS_DATA.length){$('offersList').innerHTML='<div class="of-empty">مفيش عروض — دوس "+ عرض جديد"</div>';return;}
+  $('offersList').innerHTML=OFFERS_DATA.map(o=>{
+    const p=PLANS.find(x=>x.id===o.plan_id);
+    const t=p?TOOLS.find(x=>x.id===p.tool_id):null;
+    const name=t?t.name+' — '+(p.duration_ar||''):'باقة محذوفة';
+    const orig=p?Number(p.price)||0:0;
+    const offer=Number(o.offer_price)||0;
+    const disc=orig>0?Math.round((1-offer/orig)*100):0;
+    const exp=o.expires_at?'ينتهي: '+new Date(o.expires_at).toLocaleString('ar-EG',{dateStyle:'medium',timeStyle:'short'}):'بدون تاريخ انتهاء';
+    return '<div class="of-card" onclick="openOfferEditor(\''+o.id+'\')">'+
+      '<div class="of-top"><div class="of-name">'+esc(name)+'</div><span class="of-badge '+(o.active?'on':'off')+'">'+(o.active?'فعّال':'متوقف')+'</span></div>'+
+      '<div class="of-prices"><span class="old">'+(orig?fmt(orig)+' ج.م':'—')+'</span><span class="new">'+fmt(offer)+' ج.م</span>'+(disc>0?'<span class="disc">-'+disc+'%</span>':'')+'</div>'+
+      '<div class="of-exp">'+exp+'</div></div>';
+  }).join('');
+}
+function openOfferEditor(id){
+  const o=id?OFFERS_DATA.find(x=>x.id===id):null;
+  editOffer=o?Object.assign({},o):null;
+  $('ofEdTitle').textContent=o?'تعديل العرض':'عرض جديد';
+  $('ofDel').style.display=o?'':'none';
+  // fill tool select
+  const activeTools=TOOLS.filter(t=>t.active);
+  $('ofTool').innerHTML=activeTools.map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>').join('');
+  if(o){
+    const p=PLANS.find(x=>x.id===o.plan_id);
+    if(p)$('ofTool').value=p.tool_id;
+  }
+  fillOfferPlans();
+  if(o){
+    $('ofPlan').value=o.plan_id;
+    $('ofPrice').value=o.offer_price||'';
+    $('ofExpiry').value=o.expires_at?o.expires_at.slice(0,16):'';
+    $('ofActive').checked=o.active;
+  }else{
+    $('ofPrice').value='';$('ofExpiry').value='';$('ofActive').checked=true;
+  }
+  showOrigPrice();
+  $('vOfferEdit').classList.remove('hidden');
+}
+function closeOfferEditor(){$('vOfferEdit').classList.add('hidden');editOffer=null;}
+function fillOfferPlans(){
+  const tid=$('ofTool').value;
+  const ps=PLANS.filter(p=>p.tool_id===tid);
+  $('ofPlan').innerHTML=ps.map(p=>'<option value="'+p.id+'">'+esc(p.duration_ar)+(p.price?' — '+fmt(p.price)+' ج.م':' — واتساب')+'</option>').join('');
+  $('ofPlan').onchange=showOrigPrice;
+  showOrigPrice();
+}
+function showOrigPrice(){
+  const pid=$('ofPlan').value;
+  const p=PLANS.find(x=>x.id===pid);
+  $('ofOrigPrice').textContent=p&&p.price?'السعر الأصلي: '+fmt(p.price)+' ج.م':'';
+}
+async function saveOffer(){
+  const planId=$('ofPlan').value;
+  const price=$('ofPrice').value.trim().replace(/,/g,'');
+  const expiry=$('ofExpiry').value;
+  const active=$('ofActive').checked;
+  if(!planId){toast('اختار باقة',true);return;}
+  if(!price||!(Number(price)>0)){toast('اكتب سعر العرض',true);return;}
+  const btn=$('ofSave');btn.disabled=true;btn.textContent='جاري الحفظ...';
+  try{
+    const row={plan_id:planId,offer_price:Number(price),expires_at:expiry?new Date(expiry).toISOString():null,active};
+    if(editOffer){
+      const {error}=await sb.from('catalog_offers').update(row).eq('id',editOffer.id);
+      if(error)throw error;
+    }else{
+      const {error}=await sb.from('catalog_offers').insert(row);
+      if(error)throw error;
+    }
+    toast('✓ العرض اتحفظ');
+    await loadOffers();renderOffersList();closeOfferEditor();
+  }catch(e){toast('ما اتحفظش: '+friendlyErr(e),true);}
+  btn.disabled=false;btn.textContent='💾 حفظ';
+}
+async function deleteOffer(){
+  if(!editOffer||!confirm('حذف العرض ده نهائياً؟'))return;
+  try{
+    const {error}=await sb.from('catalog_offers').delete().eq('id',editOffer.id);
+    if(error)throw error;
+    toast('✓ العرض اتحذف');
+    await loadOffers();renderOffersList();closeOfferEditor();
+  }catch(e){toast('ما اتحذفش: '+friendlyErr(e),true);}
 }
 
 sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_OUT')location.replace('../');});
