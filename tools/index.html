@@ -324,6 +324,8 @@ ol.steps{padding-right:18px;color:var(--dim);font-size:13px;margin-top:8px}
       <label class="f">سعر العرض (بالجنيه)</label>
       <input id="ofPrice" inputmode="decimal" dir="ltr" placeholder="السعر بعد الخصم">
       <div class="muted" id="ofOrigPrice" style="margin-top:4px"></div>
+      <label class="f">سعر العرض (بالدولار) — اختياري</label>
+      <input id="ofPriceUsd" inputmode="decimal" dir="ltr" placeholder="السعر بالدولار">
       <label class="f">تاريخ انتهاء العرض (اختياري)</label>
       <input id="ofExpiry" type="datetime-local" dir="ltr">
       <div class="active-row" style="margin-top:14px">
@@ -740,7 +742,7 @@ async function saveSort(){
 // ================= offers admin =================
 let OFFERS_DATA=[],editOffer=null;
 async function loadOffers(){
-  const {data,error}=await sb.from('catalog_offers').select('id,plan_id,offer_price,expires_at,active,created_at').order('created_at',{ascending:false});
+  const {data,error}=await sb.from('catalog_offers').select('id,plan_id,offer_price,offer_usd,expires_at,active,created_at').order('created_at',{ascending:false});
   if(error){toast('تعذّر تحميل العروض: '+friendlyErr(error),true);return;}
   OFFERS_DATA=data||[];
 }
@@ -781,10 +783,11 @@ function openOfferEditor(id){
   if(o){
     $('ofPlan').value=o.plan_id;
     $('ofPrice').value=o.offer_price||'';
+    $('ofPriceUsd').value=o.offer_usd||'';
     $('ofExpiry').value=o.expires_at?o.expires_at.slice(0,16):'';
     $('ofActive').checked=o.active;
   }else{
-    $('ofPrice').value='';$('ofExpiry').value='';$('ofActive').checked=true;
+    $('ofPrice').value='';$('ofPriceUsd').value='';$('ofExpiry').value='';$('ofActive').checked=true;
   }
   showOrigPrice();
   $('vOfferEdit').classList.remove('hidden');
@@ -805,13 +808,14 @@ function showOrigPrice(){
 async function saveOffer(){
   const planId=$('ofPlan').value;
   const price=$('ofPrice').value.trim().replace(/,/g,'');
+  const priceUsd=$('ofPriceUsd').value.trim().replace(/,/g,'');
   const expiry=$('ofExpiry').value;
   const active=$('ofActive').checked;
   if(!planId){toast('اختار باقة',true);return;}
   if(!price||!(Number(price)>0)){toast('اكتب سعر العرض',true);return;}
   const btn=$('ofSave');btn.disabled=true;btn.textContent='جاري الحفظ...';
   try{
-    const row={plan_id:planId,offer_price:Number(price),expires_at:expiry?new Date(expiry).toISOString():null,active};
+    const row={plan_id:planId,offer_price:Number(price),offer_usd:priceUsd&&Number(priceUsd)>0?Number(priceUsd):null,expires_at:expiry?new Date(expiry).toISOString():null,active};
     if(editOffer){
       const {error}=await sb.from('catalog_offers').update(row).eq('id',editOffer.id);
       if(error)throw error;
