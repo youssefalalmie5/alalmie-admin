@@ -119,9 +119,8 @@ ol.steps{padding-right:18px;color:var(--dim);font-size:13px;margin-top:8px}
 .sort-item .si-logo-t{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;font-size:12px;font-weight:800;color:#fff;flex-shrink:0}
 .sort-item .si-name{flex:1;font-size:13px;font-weight:600}
 .sort-item .si-off{color:var(--bad);font-size:11px}
-.sort-arrows{display:flex;flex-direction:column;gap:2px}
-.sort-arrows button{width:28px;height:22px;border-radius:6px;background:var(--card2);border:1px solid var(--line);display:grid;place-items:center;cursor:pointer;font-size:12px;color:var(--text)}
-.sort-arrows button:disabled{opacity:.3;cursor:default}
+.sort-num{width:52px;height:36px;border-radius:8px;background:var(--card2);border:1px solid var(--line);text-align:center;font-size:15px;font-weight:700;color:var(--text);flex-shrink:0}
+.sort-num:focus{border-color:var(--ok);outline:none}
 /* offers admin */
 .of-card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px;cursor:pointer}
 .of-card:active{opacity:.85}
@@ -285,7 +284,7 @@ ol.steps{padding-right:18px;color:var(--dim);font-size:13px;margin-top:8px}
     <h2>ترتيب الأدوات في الموقع</h2>
   </div></div>
   <div class="wrap">
-    <div class="muted" style="margin-bottom:10px">الترتيب هنا هو نفس الترتيب اللي بيظهر للعميل في الموقع. اسحب بالسهام ⬆⬇</div>
+    <div class="muted" style="margin-bottom:10px">غيّر رقم الترتيب جنب كل أداة. الأرقام الأصغر تظهر الأول في الموقع.</div>
     <div class="sort-filter" style="margin-bottom:10px">
       <select id="sortCatFilter" onchange="renderSortList()"></select>
     </div>
@@ -700,41 +699,27 @@ function closeSort(){$('vSort').classList.add('hidden');document.body.style.over
 function renderSortList(){
   const cat=$('sortCatFilter').value;
   const list=cat==='all'?sortTools:sortTools.filter(t=>t.category_key===cat);
-  $('sortList').innerHTML=list.length?list.map((t,i)=>{
+  $('sortList').innerHTML=list.length?list.map((t)=>{
     const logo=t.logo_url?'<img class="si-logo" src="'+esc(logoSrc(t.logo_url))+'" alt="">':'<div class="si-logo-t" style="background:'+esc(t.logo_bg||'#7C4DFF')+'">'+esc(t.logo_text||t.name.slice(0,2))+'</div>';
     return '<div class="sort-item" data-id="'+t.id+'">'+logo+
       '<div class="si-name">'+esc(t.name)+(t.active?'':' <span class="si-off">(متوقفة)</span>')+'</div>'+
-      '<div class="sort-arrows">'+
-      '<button'+(i===0?' disabled':'')+' onclick="sortMove(\''+t.id+'\',-1)">▲</button>'+
-      '<button'+(i===list.length-1?' disabled':'')+' onclick="sortMove(\''+t.id+'\',1)">▼</button>'+
-      '</div></div>';
+      '<input type="number" class="sort-num" value="'+t.sort_order+'" min="0" onchange="sortNumChange(\''+t.id+'\',this.value)">'+'</div>';
   }).join(''):'<div class="empty">مفيش أدوات</div>';
 }
-function sortMove(id,dir){
-  const cat=$('sortCatFilter').value;
-  const list=cat==='all'?sortTools:sortTools.filter(t=>t.category_key===cat);
-  const idx=list.findIndex(t=>t.id===id);
-  if(idx<0)return;
-  const swap=idx+dir;
-  if(swap<0||swap>=list.length)return;
-  const a=list[idx],b=list[swap];
-  const tmp=a.sort_order;a.sort_order=b.sort_order;b.sort_order=tmp;
-  if(a.sort_order===b.sort_order)b.sort_order+=dir;
-  sortTools.sort((x,y)=>(x.sort_order||0)-(y.sort_order||0));
-  renderSortList();
+function sortNumChange(id,val){
+  const t=sortTools.find(x=>x.id===id);
+  if(t)t.sort_order=parseInt(val)||0;
 }
 async function saveSort(){
   const btn=$('sortSave');btn.disabled=true;btn.textContent='جاري الحفظ...';
   try{
+    sortTools.sort((a,b)=>(a.sort_order||0)-(b.sort_order||0));
     for(let i=0;i<sortTools.length;i++){
       const t=sortTools[i];
-      if(t.sort_order!==i){
-        t.sort_order=i;
-        const {error}=await sb.from('catalog_tools').update({sort_order:i}).eq('id',t.id);
-        if(error)throw error;
-      }
+      const {error}=await sb.from('catalog_tools').update({sort_order:t.sort_order}).eq('id',t.id);
+      if(error)throw error;
     }
-    await loadAll();toast('✓ الترتيب اتحفظ');closeSort();
+    await loadAll();toast('✓ الترتيب اتحفظ وظهر في الموقع');closeSort();
   }catch(e){toast('ما اتحفظش: '+friendlyErr(e),true);}
   btn.disabled=false;btn.textContent='💾 حفظ الترتيب';
 }
