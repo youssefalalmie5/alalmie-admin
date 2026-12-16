@@ -55,8 +55,10 @@ ol.steps{padding-right:18px;color:var(--dim);font-size:13px;margin-top:8px}
 .stat b{display:block;font-size:18px}
 .stat span{font-size:11px;color:var(--dim)}
 .stat.on b{color:var(--ok)}.stat.off b{color:var(--bad)}
-.tools-bar{display:flex;gap:8px;margin-top:10px}
-.tools-bar input{flex:1}
+.tools-bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.tools-bar input{flex:1 1 100%}
+.tools-bar .btn{flex:1;white-space:nowrap;padding:10px 8px;font-size:14px}
+@media(min-width:620px){.tools-bar input{flex:1 1 0}.tools-bar .btn{flex:0 0 auto;padding:12px 14px}}
 .chips{display:flex;gap:6px;overflow-x:auto;margin-top:10px;padding-bottom:2px;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
 .chip{white-space:nowrap;padding:7px 13px;border-radius:20px;background:var(--card);border:1.5px solid var(--line);font-size:12px;font-weight:600;color:var(--dim)}
@@ -135,6 +137,20 @@ ol.steps{padding-right:18px;color:var(--dim);font-size:13px;margin-top:8px}
 .of-prices .disc{color:var(--bad);font-size:12px}
 .of-exp{font-size:11px;color:var(--warn);margin-top:4px}
 .of-empty{text-align:center;color:var(--dim);padding:40px 0}
+/* device finder admin */
+.fa-tabs{display:flex;gap:6px;margin-top:12px}
+.fa-tabs .chip{flex:1;text-align:center}
+.fa-item{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:8px}
+.fa-row{display:flex;align-items:center;gap:8px}
+.fa-row .nm{flex:1;font-weight:700;font-size:14px;word-break:break-word}
+.fa-cnt{min-width:34px;text-align:center;font-weight:800;font-size:13px;padding:3px 8px;border-radius:10px;background:rgba(168,85,247,.15);color:var(--main)}
+.fa-meta{font-size:12px;color:var(--dim);margin-top:4px;word-break:break-word}
+.fa-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.fa-acts .btn{padding:8px 12px;font-size:13px}
+.fa-phone{display:inline-block;direction:ltr;font-size:12px;padding:3px 9px;border-radius:9px;background:rgba(34,197,94,.12);color:var(--ok);text-decoration:none;margin:4px 0 0 4px}
+.fa-dev.off{opacity:.5}
+.fa-fn{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.fa-fn span{font-size:11px;padding:2px 8px;border-radius:8px;background:var(--card2);color:var(--dim);direction:ltr}
 </style>
 </head>
 <body>
@@ -211,6 +227,7 @@ ol.steps{padding-right:18px;color:var(--dim);font-size:13px;margin-top:8px}
         <input id="q" type="search" placeholder="ابحث باسم الأداة..." oninput="renderGrid()">
         <button class="btn" onclick="openSort()">↕ ترتيب</button>
         <button class="btn" onclick="openOffersAdmin()">🏷️ عروض</button>
+        <button class="btn" onclick="openFinderAdmin()">📱 الأجهزة</button>
         <button class="btn main" onclick="openEditor(null)">+ أداة</button>
       </div>
       <div class="chips" id="chips"></div>
@@ -337,6 +354,71 @@ ol.steps{padding-right:18px;color:var(--dim);font-size:13px;margin-top:8px}
     <button class="btn" onclick="closeOfferEditor()">إلغاء</button>
     <button class="btn bad" id="ofDel" onclick="deleteOffer()" style="display:none">🗑️ حذف</button>
     <button class="btn main" id="ofSave" onclick="saveOffer()">💾 حفظ</button>
+  </div></div>
+</div>
+
+<!-- device finder admin -->
+<div class="sheet hidden" id="vFinder">
+  <div class="sheet-hdr"><div class="wrap">
+    <button class="icon-btn" onclick="closeFinderAdmin()">✕</button>
+    <h2>📱 الأجهزة المدعومة — بحث العملاء</h2>
+    <button class="icon-btn" title="تحديث" onclick="faLoad()">↻</button>
+  </div></div>
+  <div class="wrap" style="padding-bottom:40px">
+    <div class="fa-tabs">
+      <button class="chip on" id="faTabS" onclick="faTab('s')">🔎 بحث العملاء</button>
+      <button class="chip" id="faTabD" onclick="faTab('d')">📱 الأجهزة</button>
+    </div>
+    <div id="faS">
+      <div class="stats" id="faStats"></div>
+      <div class="sec"><h3>🔥 اتدوّر عليها ومالهاش نتيجة</h3><div class="muted">رتّب إضافة الأجهزة على حسب العدد. بعد ما تضيف الجهاز دوس "تم" عشان يختفي من هنا.</div><div id="faMissing"></div></div>
+      <div class="sec"><h3>🔔 طلبات "بلغني لما يتضاف"</h3><div class="muted">لما تضيف الجهاز ابعتلهم على واتساب من الزرار.</div><div id="faNotify"></div></div>
+      <div class="sec"><h3>⭐ الأجهزة الأكتر طلباً</h3><div class="muted">أجهزة لقاها العملاء — مفيدة للعروض والإعلانات.</div><div id="faTop"></div></div>
+    </div>
+    <div id="faD" class="hidden">
+      <div class="tools-bar">
+        <input id="faQ" type="search" dir="auto" placeholder="ابحث باسم الجهاز أو الكود (مثال: A02s أو SM-A025F)" onkeydown="if(event.key==='Enter')faSearchDevices()">
+        <button class="btn" onclick="faSearchDevices()">بحث</button>
+        <button class="btn main" onclick="faOpenDevice(null)">+ جهاز</button>
+      </div>
+      <div class="muted" id="faDevInfo" style="margin-top:8px"></div>
+      <div id="faDevices"></div>
+    </div>
+  </div>
+</div>
+
+<!-- device editor -->
+<div class="sheet hidden" id="vDevice" style="z-index:60">
+  <div class="sheet-hdr"><div class="wrap">
+    <button class="icon-btn" onclick="faCloseDevice()">✕</button>
+    <h2 id="dvTitle">جهاز جديد</h2>
+  </div></div>
+  <div class="wrap">
+    <div class="sec">
+      <label class="f" for="dvTool">الأداة</label>
+      <select id="dvTool"></select>
+      <div class="row2">
+        <div><label class="f" for="dvBrand">الماركة</label><input id="dvBrand" dir="ltr" maxlength="40" placeholder="Samsung"></div>
+        <div><label class="f" for="dvFam">نوع المعالج</label><select id="dvFam"><option>MediaTek</option><option>Qualcomm</option><option>Unisoc</option><option>Kirin</option><option>Exynos</option><option>Apple</option><option>Other</option></select></div>
+      </div>
+      <label class="f" for="dvName">اسم الجهاز (زي ما هيظهر للعميل)</label>
+      <input id="dvName" dir="ltr" maxlength="120" placeholder="Samsung A06">
+      <label class="f" for="dvCodes">أكواد الموديل (افصل بـ | )</label>
+      <input id="dvCodes" dir="ltr" maxlength="300" placeholder="SM-A065F | SM-A065M">
+      <label class="f" for="dvChip">المعالج</label>
+      <input id="dvChip" dir="ltr" maxlength="80" placeholder="MT6769 / Snapdragon 680">
+      <label class="f" for="dvFns">الوظائف (كل وظيفة في سطر، بنفس اسمها في الأداة)</label>
+      <textarea id="dvFns" dir="ltr" rows="6" placeholder="Erase FRP&#10;Factory Reset&#10;Auth Flash"></textarea>
+      <div class="muted" style="margin-top:6px">أسماء زي MTK Preloader / Testpoint / CustomDA بتظهر للعميل في "الطريقة". الباقي بيتقسم تلقائي (FRP، فورمات، Mi Cloud، تفليش، EFS...).</div>
+      <div class="active-row">
+        <div><b>ظاهر للعملاء في البوت</b></div>
+        <label class="tg"><input type="checkbox" id="dvActive" checked><span></span></label>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><div class="wrap">
+    <button class="btn" onclick="faCloseDevice()">إلغاء</button>
+    <button class="btn main" id="dvSave" onclick="faSaveDevice()">💾 حفظ</button>
   </div></div>
 </div>
 
@@ -821,6 +903,110 @@ async function deleteOffer(){
     toast('✓ العرض اتحذف');
     await loadOffers();renderOffersList();closeOfferEditor();
   }catch(e){toast('ما اتحذفش: '+friendlyErr(e),true);}
+}
+
+// ================= device finder (finder_devices + finder_searches) =================
+let FA_SEARCHES=[],FA_DEVS=[],faEdit=null;
+function openFinderAdmin(){$('vFinder').classList.remove('hidden');document.body.style.overflow='hidden';faLoad();}
+function closeFinderAdmin(){$('vFinder').classList.add('hidden');document.body.style.overflow='';}
+function faTab(t){$('faS').classList.toggle('hidden',t!=='s');$('faD').classList.toggle('hidden',t!=='d');$('faTabS').classList.toggle('on',t==='s');$('faTabD').classList.toggle('on',t==='d');}
+function faWhen(d){return new Date(d).toLocaleString('ar-EG',{dateStyle:'medium',timeStyle:'short'});}
+const FA_PROB={frp:'FRP',mi:'Mi Account',apple:'iCloud / Passcode',vendor:'حساب الشركة',reset:'فورمات',flash:'تفليش',efs:'EFS / IMEI',bl:'بوتلودر / روت',demo:'ديمو'};
+async function faLoad(){
+  const [s,c]=await Promise.all([
+    sb.from('finder_searches').select('*').order('created_at',{ascending:false}).limit(1000),
+    sb.from('finder_devices').select('id',{count:'exact',head:true})
+  ]);
+  if(s.error){toast('تعذّر تحميل عمليات البحث: '+friendlyErr(s.error),true);return;}
+  FA_SEARCHES=s.data||[];
+  const week=Date.now()-7*864e5,rows=FA_SEARCHES;
+  const miss=rows.filter(r=>!r.matched_count&&!r.notify_phone),noti=rows.filter(r=>r.notify_phone);
+  $('faStats').innerHTML='<div class="stat"><b>'+(c.count??'—')+'</b><span>جهاز في القائمة</span></div>'+
+    '<div class="stat"><b>'+rows.filter(r=>new Date(r.created_at)>week&&!r.notify_phone).length+'</b><span>بحث آخر 7 أيام</span></div>'+
+    '<div class="stat off"><b>'+miss.length+'</b><span>مالهاش نتيجة</span></div>'+
+    '<div class="stat on"><b>'+noti.length+'</b><span>طلب إشعار</span></div>';
+  // missing, grouped by the query text
+  const g={};
+  miss.forEach(r=>{const k=r.query.trim().toLowerCase().replace(/\s+/g,' ');(g[k]=g[k]||{q:r.query,brand:r.brand,problem:r.problem,ids:[],last:r.created_at}).ids.push(r.id);});
+  const groups=Object.values(g).sort((a,b)=>b.ids.length-a.ids.length||new Date(b.last)-new Date(a.last));
+  $('faMissing').innerHTML=groups.length?groups.slice(0,100).map((x,i)=>'<div class="fa-item"><div class="fa-row"><div class="nm" dir="auto">'+esc(x.q)+'</div><span class="fa-cnt">'+x.ids.length+'</span></div>'+
+    '<div class="fa-meta">'+[x.brand,x.problem?FA_PROB[x.problem]||x.problem:'',faWhen(x.last)].filter(Boolean).map(esc).join(' · ')+'</div>'+
+    '<div class="fa-acts"><button class="btn main" onclick="faAddFromSearch('+i+')">➕ أضف جهاز</button><button class="btn" onclick="faDone(\'m\','+i+')">✓ تم</button></div></div>').join(''):'<div class="of-empty">مفيش — كل اللي اتدوّر عليه لقى نتيجة 👌</div>';
+  faTab._groups=groups;
+  $('faNotify').innerHTML=noti.length?noti.map((r,i)=>{
+    const msg='أهلاً 👋 من العالمي Store\nالجهاز اللي سألت عليه ('+r.query+') بقى مدعوم على UnlockTool وتقدر تطلب دلوقتي:\n'+STORE_URL;
+    return '<div class="fa-item"><div class="fa-row"><div class="nm" dir="auto">'+esc(r.query)+'</div></div>'+
+      '<a class="fa-phone" href="https://wa.me/'+esc(r.notify_phone.replace(/\D/g,''))+'?text='+encodeURIComponent(msg)+'" target="_blank" rel="noopener">📲 '+esc(r.notify_phone)+'</a>'+
+      '<div class="fa-meta">'+esc(faWhen(r.created_at))+'</div>'+
+      '<div class="fa-acts"><button class="btn" onclick="faDone(\'n\','+i+')">✓ اتبلّغ — امسح</button></div></div>';
+  }).join(''):'<div class="of-empty">مفيش طلبات</div>';
+  faTab._noti=noti;
+  // most requested devices
+  const cnt={};rows.forEach(r=>{if(r.device_id)cnt[r.device_id]=(cnt[r.device_id]||0)+1;});
+  const top=Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,15);
+  if(!top.length){$('faTop').innerHTML='<div class="of-empty">لسه مفيش بيانات</div>';return;}
+  const {data:devs}=await sb.from('finder_devices').select('id,name,model_codes').in('id',top.map(t=>+t[0]));
+  const byId={};(devs||[]).forEach(d=>byId[d.id]=d);
+  $('faTop').innerHTML=top.map(t=>{const d=byId[t[0]];return '<div class="fa-item"><div class="fa-row"><div class="nm" dir="ltr" style="text-align:right">'+esc(d?d.name:'#'+t[0])+'</div><span class="fa-cnt">'+t[1]+'</span></div>'+(d&&d.model_codes?'<div class="fa-meta" dir="ltr" style="text-align:right">'+esc(d.model_codes)+'</div>':'')+'</div>';}).join('');
+}
+async function faDone(kind,i){
+  const ids=kind==='m'?faTab._groups[i].ids:[faTab._noti[i].id];
+  const {error}=await sb.from('finder_searches').delete().in('id',ids);
+  if(error){toast('ما اتمسحش: '+friendlyErr(error),true);return;}
+  toast('✓ اتشال من القائمة');faLoad();
+}
+function faAddFromSearch(i){
+  const x=faTab._groups[i];
+  const drop=/^(frp|format|reset|factory|flash|firmware|mi|account|cloud|micloud|icloud|passcode|efs|imei|root|bootloader|demo|google|bypass|unlocktool|unlock|tool|is|my|the|supported|for)$/i;
+  let toks=x.q.replace(/[^A-Za-z0-9+\-.\s]/g,' ').split(/\s+/).filter(t=>t&&!drop.test(t)).map(t=>/\d/.test(t)?t.toUpperCase():t.charAt(0).toUpperCase()+t.slice(1));
+  if(x.brand&&toks.length&&toks[0].toLowerCase()===x.brand.toLowerCase())toks.shift();
+  faOpenDevice(null,{brand:x.brand||'',name:((x.brand?x.brand+' ':'')+toks.join(' ')).trim()});
+}
+async function faSearchDevices(){
+  const raw=$('faQ').value.trim();
+  const q=raw.replace(/[^A-Za-z0-9 +\-.\/]/g,' ').trim().replace(/\s+/g,'%');
+  if(q.length<2){$('faDevInfo').textContent='اكتب حرفين على الأقل (بالإنجليزي)';return;}
+  const {data,error}=await sb.from('finder_devices').select('*').or('name.ilike.%'+q+'%,model_codes.ilike.%'+q+'%').order('name').limit(60);
+  if(error){toast('تعذّر البحث: '+friendlyErr(error),true);return;}
+  FA_DEVS=data||[];
+  $('faDevInfo').textContent=FA_DEVS.length?(FA_DEVS.length>=60?'أول 60 نتيجة — حدّد البحث أكتر':FA_DEVS.length+' جهاز'):'مفيش جهاز بالاسم ده';
+  $('faDevices').innerHTML=FA_DEVS.map((d,i)=>'<div class="fa-item fa-dev'+(d.active?'':' off')+'" onclick="faOpenDevice('+i+')" style="cursor:pointer">'+
+    '<div class="fa-row"><div class="nm" dir="ltr" style="text-align:right">'+esc(d.name)+'</div><span class="muted">'+esc(d.tool_key)+(d.active?'':' · مخفي')+'</span></div>'+
+    '<div class="fa-meta" dir="ltr" style="text-align:right">'+esc([d.model_codes,d.chipset].filter(Boolean).join(' · '))+'</div>'+
+    '<div class="fa-fn">'+(d.functions||[]).map(f=>'<span>'+esc(f)+'</span>').join('')+'</div></div>').join('');
+}
+function faOpenDevice(i,pre){
+  const d=i!=null?FA_DEVS[i]:null;
+  faEdit=d?Object.assign({},d):null;
+  $('dvTitle').textContent=d?d.name:'جهاز جديد';
+  $('dvTool').innerHTML=TOOLS.map(t=>'<option value="'+esc(t.key)+'">'+esc(t.name)+'</option>').join('');
+  $('dvTool').value=d?d.tool_key:(TOOLS.some(t=>t.key==='unlocktool')?'unlocktool':(TOOLS[0]||{}).key);
+  $('dvBrand').value=d?d.brand:(pre&&pre.brand)||'';
+  $('dvName').value=d?d.name:(pre&&pre.name)||'';
+  $('dvCodes').value=d?d.model_codes:'';
+  $('dvChip').value=d?d.chipset:'';
+  $('dvFam').value=d?d.chipset_family:'MediaTek';
+  $('dvFns').value=d?(d.functions||[]).join('\n'):'';
+  $('dvActive').checked=d?!!d.active:true;
+  $('vDevice').classList.remove('hidden');$('vDevice').scrollTop=0;
+}
+function faCloseDevice(){$('vDevice').classList.add('hidden');faEdit=null;}
+async function faSaveDevice(){
+  const fns=[...new Set($('dvFns').value.split(/\n|,/).map(s=>s.trim()).filter(Boolean))];
+  const row={tool_key:$('dvTool').value,brand:$('dvBrand').value.trim(),name:$('dvName').value.trim(),model_codes:$('dvCodes').value.trim(),
+    chipset:$('dvChip').value.trim(),chipset_family:$('dvFam').value,functions:fns,active:$('dvActive').checked};
+  if(!row.brand){toast('اكتب الماركة',true);return;}
+  if(!row.name){toast('اكتب اسم الجهاز',true);return;}
+  if(!fns.length){toast('اكتب وظيفة واحدة على الأقل',true);return;}
+  const btn=$('dvSave');btn.disabled=true;btn.textContent='جاري الحفظ...';
+  try{
+    if(faEdit){const {error}=await sb.from('finder_devices').update(row).eq('id',faEdit.id);if(error)throw error;}
+    else{row.source='admin';row.source_updated=new Date().toISOString().slice(0,10);const {error}=await sb.from('finder_devices').insert(row);if(error)throw error;}
+    toast('✓ اتحفظ — هيظهر في البوت خلال ساعة بالكتير');
+    faCloseDevice();
+    if($('faQ').value.trim())faSearchDevices();
+  }catch(e){toast(/duplicate|unique/i.test(e.message||'')?'الجهاز ده موجود بنفس الاسم والأكواد':'ما اتحفظش: '+friendlyErr(e),true);}
+  btn.disabled=false;btn.textContent='💾 حفظ';
 }
 
 sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_OUT')location.replace('../');});
