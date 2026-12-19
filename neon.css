@@ -1,0 +1,129 @@
+/* Alalmie admin — Neon Cyber 3D skin, matches the store (youssefalalmie5.github.io/-Alalmie-Store).
+   CSS only, loaded after each page's own <style>. Scopes (class on <html>):
+   .nx-core  = hub + tools + appearance (shared class names: .btn .card .stat .tile .sec …)
+   .nx-orders = orders panel (its own tokens: --glass --accent …)
+   .nx-appear = appearance page extras.  Remove the <link> to go back to the old look. */
+@font-face{font-family:'Cairo';font-style:normal;font-weight:400 900;font-display:swap;src:url(https://youssefalalmie5.github.io/-Alalmie-Store/fonts/cairo-arabic.woff2) format('woff2');unicode-range:U+0600-06FF,U+0750-077F,U+0870-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC}
+@font-face{font-family:'Cairo';font-style:normal;font-weight:400 900;font-display:swap;src:url(https://youssefalalmie5.github.io/-Alalmie-Store/fonts/cairo-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+2000-206F}
+@property --nx-ang{syntax:'<angle>';inherits:false;initial-value:0deg}
+@keyframes nxGrid{to{background-position:0 56px}}
+@keyframes nxSpin{to{--nx-ang:360deg}}
+@keyframes nxFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+
+/* ================= shared background (all pages) ================= */
+html.nx-core,html.nx-orders{--nx-bg:#030308;--nx-neon:#22d3ee;--nx-brand:#a855f7;--nx-grad:linear-gradient(135deg,#a855f7,#6366f1 55%,#22d3ee);
+  --nx-blur:saturate(160%) blur(18px);--nx-depth:0 1px 0 rgba(255,255,255,.07) inset,0 -2px 0 rgba(0,0,0,.35) inset,0 14px 34px -14px rgba(0,0,0,.85);
+  background:var(--nx-bg);overflow-x:hidden}
+@supports(overflow:clip){html.nx-core,html.nx-orders{overflow-x:clip}}
+.nx-core body,.nx-orders body{background:transparent!important}
+.nx-core body::before,.nx-core body::after,.nx-orders body::before,.nx-orders body::after{content:'';position:fixed;pointer-events:none;z-index:-1}
+.nx-core body::before,.nx-orders body::before{inset:0;background:radial-gradient(60% 40% at 85% 0%,rgba(168,85,247,.32),transparent 70%),radial-gradient(50% 40% at 0% 100%,rgba(34,211,238,.2),transparent 70%)}
+.nx-core body::after,.nx-orders body::after{left:-50%;right:-50%;bottom:-10%;height:55vh;
+  background-image:linear-gradient(rgba(168,85,247,.3) 1px,transparent 1px),linear-gradient(90deg,rgba(168,85,247,.3) 1px,transparent 1px);
+  background-size:56px 56px;transform:perspective(420px) rotateX(62deg);transform-origin:bottom;
+  -webkit-mask-image:linear-gradient(transparent,#000 70%);mask-image:linear-gradient(transparent,#000 70%);animation:nxGrid 6s linear infinite}
+@media(prefers-reduced-motion:reduce){.nx-core body::after,.nx-orders body::after{animation:none}}
+
+/* ================= .nx-core: hub + tools + appearance ================= */
+.nx-core{--bg:#030308;--card:rgba(14,11,28,.78);--card2:rgba(24,19,46,.85);--line:rgba(168,85,247,.24);--text:#f4f3fa;--dim:#a09cb6;--main:#a855f7}
+.nx-core body{font-family:'Cairo',-apple-system,'Segoe UI',Tahoma,sans-serif}
+.nx-core button,.nx-core input,.nx-core select,.nx-core textarea{font-family:inherit}
+.nx-core .box,.nx-core .auth-box,.nx-core .sec,.nx-core .stat,.nx-core .card,.nx-core .tile,.nx-core .sort-item,.nx-core .of-card,.nx-core .fa-item,.nx-core .plan,
+.nx-core .active-row,.nx-core .chip,.nx-core .icon-btn,.nx-core .btn,.nx-core input,.nx-core select,.nx-core textarea{-webkit-backdrop-filter:var(--nx-blur);backdrop-filter:var(--nx-blur)}
+.nx-core .box,.nx-core .auth-box,.nx-core .sec,.nx-core .stat,.nx-core .card,.nx-core .sort-item,.nx-core .of-card,.nx-core .fa-item{box-shadow:var(--nx-depth)}
+.nx-core .box,.nx-core .auth-box{border-radius:24px;border-color:var(--line);position:relative}
+.nx-core .box::before,.nx-core .auth-box::before{content:'';position:absolute;inset:0;border-radius:inherit;padding:1.5px;pointer-events:none;
+  background:conic-gradient(from var(--nx-ang),#a855f7,transparent 25%,transparent 50%,#22d3ee 75%,#a855f7);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:nxSpin 6s linear infinite;opacity:.8}
+.nx-core .ic,.nx-core .auth-ic{filter:drop-shadow(0 0 16px rgba(34,211,238,.55));animation:nxFloat 4s ease-in-out infinite}
+.nx-core .sheet{background:radial-gradient(60% 30% at 85% 0%,rgba(168,85,247,.18),transparent 70%),var(--bg)}
+.nx-core .sheet-hdr,.nx-core .foot,.nx-core .hdr{-webkit-backdrop-filter:var(--nx-blur);backdrop-filter:var(--nx-blur)}
+.nx-core input,.nx-core select,.nx-core textarea{background:var(--card2);border-color:var(--line);box-shadow:inset 0 2px 6px rgba(0,0,0,.35)}
+.nx-core input:focus,.nx-core select:focus,.nx-core textarea:focus{border-color:var(--nx-neon);box-shadow:0 0 0 3px rgba(34,211,238,.18),inset 0 2px 6px rgba(0,0,0,.35)}
+.nx-core input[type=checkbox],.nx-core input[type=radio],.nx-core input[type=range],.nx-core input[type=color]{box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+/* 3D buttons: raised edge, pressed state sinks */
+.nx-core .btn,.nx-core .icon-btn{border-color:var(--line);box-shadow:0 1px 0 rgba(255,255,255,.08) inset,0 3px 0 rgba(0,0,0,.45),0 8px 18px -10px rgba(0,0,0,.8);transition:transform .12s,box-shadow .12s,border-color .2s}
+.nx-core .btn:active:not(:disabled),.nx-core .icon-btn:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(255,255,255,.06) inset,0 1px 0 rgba(0,0,0,.45)}
+.nx-core .btn.main,.nx-core .btn-primary{background:var(--nx-grad);border-color:transparent;color:#fff;box-shadow:0 1px 0 rgba(255,255,255,.3) inset,0 3px 0 #4c1d95,0 10px 26px -8px rgba(168,85,247,.7)}
+.nx-core .btn.main:active:not(:disabled),.nx-core .btn-primary:active{box-shadow:0 1px 0 rgba(255,255,255,.25) inset,0 1px 0 #4c1d95,0 4px 14px -6px rgba(168,85,247,.7)}
+@media(hover:hover){.nx-core .btn:hover:not(:disabled),.nx-core .icon-btn:hover{border-color:rgba(34,211,238,.55)}}
+.nx-core .chip.on{background:linear-gradient(135deg,rgba(168,85,247,.3),rgba(34,211,238,.15));border-color:var(--nx-neon);box-shadow:0 0 16px -4px rgba(34,211,238,.6)}
+/* hub tiles: 3D cards with a glowing orb icon */
+.nx-core .tiles{perspective:900px}
+.nx-core .tile{aspect-ratio:auto;min-width:0;min-height:200px;border-radius:26px;background:var(--card);border-color:var(--line);transform-style:preserve-3d;
+  box-shadow:0 1px 0 rgba(255,255,255,.08) inset,0 -3px 0 rgba(0,0,0,.4) inset,0 22px 40px -18px var(--tc,rgba(168,85,247,.6));
+  transition:transform .3s cubic-bezier(.22,1,.36,1),box-shadow .3s,border-color .3s}
+.nx-core .tile::after{content:'';position:absolute;inset:0;border-radius:inherit;padding:1.5px;pointer-events:none;
+  background:conic-gradient(from var(--nx-ang),var(--tc),transparent 30%,transparent 55%,var(--nx-neon) 80%,var(--tc));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;opacity:.55;animation:nxSpin 5s linear infinite}
+.nx-core .tile .em{width:76px;height:76px;display:grid;place-items:center;border-radius:50%;font-size:42px;transform:translateZ(30px);
+  background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.35),transparent 40%),radial-gradient(circle,color-mix(in srgb,var(--tc) 55%,transparent),color-mix(in srgb,var(--tc) 12%,transparent) 70%);
+  box-shadow:0 0 30px -4px var(--tc),inset 0 -6px 14px rgba(0,0,0,.35);animation:nxFloat 4s ease-in-out infinite}
+.nx-core .tile b{transform:translateZ(20px)}
+.nx-core .tile.tools{--tc:#f59e0b;background:linear-gradient(160deg,rgba(245,158,11,.14),var(--card) 60%)}
+.nx-core .tile.orders{--tc:#3b82f6;background:linear-gradient(160deg,rgba(59,130,246,.16),var(--card) 60%)}
+.nx-core .tile.appearance{--tc:#a855f7;background:linear-gradient(160deg,rgba(168,85,247,.16),var(--card) 60%)}
+.nx-core .tile.orders .em{animation-delay:-1.3s}.nx-core .tile.appearance .em{animation-delay:-2.6s}
+@media(hover:hover){.nx-core .tile:hover{transform:translateY(-6px) rotateX(8deg);box-shadow:0 1px 0 rgba(255,255,255,.1) inset,0 30px 50px -18px var(--tc)}}
+.nx-core .tile:active{transform:translateY(2px) scale(.97) rotateX(4deg)}
+/* tools grid cards: lift + logo glow like the store */
+.nx-core .card{border-radius:18px;border-color:var(--line);transition:transform .25s cubic-bezier(.22,1,.36,1),box-shadow .25s,border-color .25s,opacity .2s}
+.nx-core .card .logo,.nx-core .card .logo-t{filter:drop-shadow(0 6px 14px rgba(0,0,0,.6)) drop-shadow(0 0 12px rgba(168,85,247,.35))}
+.nx-core .card .pr{color:var(--nx-neon);font-weight:700}
+@media(hover:hover){.nx-core .card:hover{transform:translateY(-4px);border-color:rgba(34,211,238,.55);box-shadow:var(--nx-depth),0 18px 36px -16px rgba(34,211,238,.5)}}
+.nx-core .card:active{transform:scale(.97)}
+.nx-core .stat b{font-size:20px;text-shadow:0 0 14px currentColor}
+.nx-core .tg span{box-shadow:inset 0 2px 5px rgba(0,0,0,.5)}
+.nx-core .tg input:checked+span{background:linear-gradient(135deg,#22c55e,#16a34a);box-shadow:0 0 12px -2px #22c55e,inset 0 2px 5px rgba(0,0,0,.3)}
+.nx-core .toast{-webkit-backdrop-filter:var(--nx-blur);backdrop-filter:var(--nx-blur);box-shadow:0 14px 34px -10px rgba(0,0,0,.8)}
+
+/* ================= .nx-appear: appearance page extras ================= */
+.nx-appear .topbar{background:rgba(10,8,22,.7);-webkit-backdrop-filter:var(--nx-blur);backdrop-filter:var(--nx-blur);box-shadow:0 10px 30px -18px rgba(168,85,247,.6)}
+.nx-appear .topbar h1 span{background:var(--nx-grad);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.nx-appear .sidebar{background:rgba(8,6,18,.55);-webkit-backdrop-filter:var(--nx-blur);backdrop-filter:var(--nx-blur)}
+.nx-appear .section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 12px 14px;box-shadow:var(--nx-depth)}
+.nx-appear .section-title{margin-bottom:10px}
+.nx-appear .section-title::before{background:var(--nx-grad);box-shadow:0 0 10px rgba(34,211,238,.6)}
+.nx-appear .section.collapsed .section-title{margin-bottom:0}
+.nx-appear .ctrl-label .val{background:rgba(34,211,238,.12);color:var(--nx-neon)}
+.nx-appear .toggle{box-shadow:inset 0 2px 5px rgba(0,0,0,.5)}
+.nx-appear .toggle.on{background:var(--nx-grad);box-shadow:0 0 12px -2px rgba(168,85,247,.8)}
+.nx-appear .btn-reset{color:#fca5a5}
+.nx-appear .preview-wrap{background:radial-gradient(60% 50% at 50% 0%,rgba(168,85,247,.18),transparent 70%),#06050d}
+.nx-appear .preview-toolbar .btn.active{background:var(--nx-grad);border-color:transparent}
+.nx-appear .loading{background:rgba(3,3,8,.85)}
+.nx-appear .spinner{border-top-color:var(--nx-neon);box-shadow:0 0 18px -4px var(--nx-neon)}
+
+/* ================= .nx-orders: orders panel ================= */
+.nx-orders{--bg:#030308;--bg2:rgba(10,8,22,.72);--glass:rgba(14,11,28,.72);--glass-border:rgba(168,85,247,.22);--glass-hover:rgba(168,85,247,.1);
+  --dim:#a09cb6;--accent:#22d3ee;--accent2:#a855f7;--grad:linear-gradient(135deg,#a855f7,#6366f1 55%,#22d3ee);
+  --grad-soft:linear-gradient(135deg,rgba(168,85,247,.22),rgba(34,211,238,.12))}
+.nx-orders .login-wrap{background:none}
+.nx-orders .login-card{position:relative;border-radius:24px;box-shadow:var(--nx-depth),0 24px 64px rgba(0,0,0,.5)}
+.nx-orders .login-card::before{content:'';position:absolute;inset:0;border-radius:inherit;padding:1.5px;pointer-events:none;
+  background:conic-gradient(from var(--nx-ang),#a855f7,transparent 25%,transparent 50%,#22d3ee 75%,#a855f7);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:nxSpin 6s linear infinite;opacity:.8}
+.nx-orders .login-icon,.nx-orders .sb-logo{box-shadow:0 0 22px -2px rgba(34,211,238,.6),inset 0 -4px 10px rgba(0,0,0,.3)}
+.nx-orders .login-icon{animation:nxFloat 4s ease-in-out infinite}
+.nx-orders .field input,.nx-orders .header-search,.nx-orders .cust-adj input,.nx-orders .tform input,.nx-orders .tform select,.nx-orders .tool-row select,.nx-orders .tool-row input[type=number]{
+  background:rgba(24,19,46,.75);box-shadow:inset 0 2px 6px rgba(0,0,0,.35)}
+.nx-orders .field input:focus,.nx-orders .header-search:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(34,211,238,.18),inset 0 2px 6px rgba(0,0,0,.35)}
+.nx-orders .btn-primary{box-shadow:0 1px 0 rgba(255,255,255,.3) inset,0 3px 0 #4c1d95,0 10px 26px -8px rgba(168,85,247,.7)}
+.nx-orders .btn-primary:active:not(:disabled){transform:translateY(2px);box-shadow:0 1px 0 rgba(255,255,255,.25) inset,0 1px 0 #4c1d95}
+.nx-orders .sidebar,.nx-orders .header{-webkit-backdrop-filter:var(--nx-blur);backdrop-filter:var(--nx-blur)}
+@media(max-width:768px){.nx-orders .sidebar{background:rgba(10,8,22,.94)}}
+.nx-orders .sb-item.on{box-shadow:inset 0 0 0 1px rgba(34,211,238,.35),0 0 18px -6px rgba(34,211,238,.6)}
+.nx-orders .hbtn,.nx-orders .burger{box-shadow:0 1px 0 rgba(255,255,255,.08) inset,0 3px 0 rgba(0,0,0,.45);transition:transform .12s,box-shadow .12s,border-color .2s,color .2s}
+.nx-orders .hbtn:active,.nx-orders .burger:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.45)}
+.nx-orders .stat,.nx-orders .card,.nx-orders .tcard{box-shadow:var(--nx-depth)}
+.nx-orders .stat-n{text-shadow:0 0 16px rgba(255,255,255,.25)}
+.nx-orders .stat-ic{box-shadow:inset 0 -3px 8px rgba(0,0,0,.3),0 0 14px -4px currentColor}
+.nx-orders .ord,.nx-orders .cust,.nx-orders .row,.nx-orders .store-row,.nx-orders details.tool-det{background:rgba(20,16,40,.55);box-shadow:0 1px 0 rgba(255,255,255,.05) inset,0 8px 20px -14px rgba(0,0,0,.9)}
+.nx-orders .ord:hover,.nx-orders .cust:hover,.nx-orders .row:hover{border-color:rgba(34,211,238,.4)}
+.nx-orders .chip.on{background:linear-gradient(135deg,rgba(168,85,247,.3),rgba(34,211,238,.15));color:#fff;border-color:var(--accent);box-shadow:0 0 16px -4px rgba(34,211,238,.6)}
+.nx-orders .oact,.nx-orders .adj-btn{box-shadow:0 2px 0 rgba(0,0,0,.4);transition:transform .12s,box-shadow .12s,background .2s}
+.nx-orders .oact:active,.nx-orders .adj-btn:active{transform:translateY(2px);box-shadow:none}
+.nx-orders .sw input:checked+span{background:var(--grad);box-shadow:0 0 10px -2px rgba(34,211,238,.7)}
+.nx-orders .toast{-webkit-backdrop-filter:var(--nx-blur);backdrop-filter:var(--nx-blur)}
+.nx-appear .topbar .btn{white-space:nowrap;line-height:1.25;padding:8px 14px}
+@media(max-width:600px){.nx-appear .topbar{padding:0 12px}.nx-appear .topbar h1{font-size:14px;gap:6px;white-space:nowrap}.nx-appear .topbar .btn{padding:7px 10px;font-size:12px}}
