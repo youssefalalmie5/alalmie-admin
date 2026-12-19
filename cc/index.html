@@ -156,7 +156,7 @@ body::after{left:-50%;right:-50%;bottom:-10%;height:50vh;background-image:linear
 .scrim{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.55);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);animation:pop .15s both}
 .sheet{position:fixed;z-index:81;left:0;right:0;bottom:0;max-height:88vh;overflow-y:auto;border-radius:24px 24px 0 0;padding:10px 16px calc(18px + env(safe-area-inset-bottom));animation:up .25s cubic-bezier(.22,1,.36,1) both}
 @keyframes up{from{transform:translateY(40px);opacity:0}}
-@media(min-width:900px){.sheet{left:50%;right:auto;bottom:auto;top:50%;width:520px;transform:translate(-50%,-50%);border-radius:24px;animation:pop .2s both}}
+@media(min-width:900px){.sheet{left:50%;right:auto;bottom:auto;top:50%;width:520px;translate:-50% -50%;border-radius:24px;animation:pop .2s both}}
 .grab{width:40px;height:5px;border-radius:5px;background:var(--line);margin:0 auto 12px}
 .sheet h3{font-size:17px;font-weight:900;margin-bottom:10px;display:flex;align-items:center;gap:8px}
 .kv{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:13.5px}
@@ -202,6 +202,13 @@ body::after{left:-50%;right:-50%;bottom:-10%;height:50vh;background-image:linear
 .live{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--dim);font-weight:600}
 .live::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok)}
 .live.off::before{background:var(--bad);box-shadow:0 0 8px var(--bad)}
+/* phones: no live blur behind every card and a still grid (the blur repaint is what makes scrolling heavy) */
+@media(max-width:899px){
+  .glass{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--surf2)}
+  body::after{animation:none}
+  .scrim{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(0,0,0,.62)}
+}
+@media(prefers-reduced-motion:reduce){body::after,.oc.new{animation:none}}
 .sheet .wa-none{font-size:12.5px;color:#fbbf24;margin:6px 0}
 </style>
 <link rel="icon" href="../icon-192.png">
@@ -245,7 +252,7 @@ const API=ORDERS_URL+'/functions/v1/storefront-api';
 const THEME_KEY='alalmie_cc_theme';
 document.documentElement.dataset.theme=localStorage.getItem(THEME_KEY)||'dark';
 
-let session=null,TOOLS=[],PLANS=[],OFFERS=[],CUSTS=[],ORDERS=[],byKey={},known=null,busy=false,lastNew=null;
+let session=null,TOOLS=[],PLANS=[],OFFERS=[],CUSTS=[],ORDERS=[],byKey={},busy=false,lastNew=null;
 const ST={pending:{ar:'جديد',c:'#f59e0b',t:'w'},paid:{ar:'مدفوع',c:'#3b82f6',t:'p'},processing:{ar:'قيد التنفيذ',c:'#a855f7',t:'pr'},completed:{ar:'مكتمل',c:'#22c55e',t:'ok'},cancelled:{ar:'ملغي',c:'#ef4444',t:'bad'},refunded:{ar:'مسترد',c:'#ef4444',t:'bad'}};
 const FLOW=['pending','paid','processing','completed'];
 const NEXT={pending:['paid','قبول الدفع'],paid:['processing','بدء التنفيذ'],processing:['completed','تم التسليم']};
@@ -268,28 +275,44 @@ function waNum(p){let d=String(p||'').replace(/[^\d+]/g,'');if(!d)return '';
   return /^\d{10,15}$/.test(d)?d:'';}
 
 /* ---------- auth + data ---------- */
+function jwtExp(tok){try{return JSON.parse(atob(tok.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).exp*1000;}catch(e){return 0;}}
+let refreshing=null;
+async function refreshToken(){
+  if(!session||!session.refresh_token)return null;
+  if(!refreshing)refreshing=(async()=>{
+    const r=await fetch(ORDERS_URL+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:ORDERS_KEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:session.refresh_token})});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok||!d.access_token)return null;
+    session={...session,access_token:d.access_token,refresh_token:d.refresh_token||session.refresh_token};
+    const rem=localStorage.getItem(REMEMBER_KEY)==='1';
+    (rem?localStorage:sessionStorage).setItem('alalmie_admin_session',JSON.stringify(session));
+    return session.access_token;
+  })().finally(()=>{refreshing=null;});
+  return refreshing;
+}
+// the token is used as is while it has more than a minute left (no extra request to check it first)
 async function getToken(){
   if(!session)return null;
-  const c=await fetch(ORDERS_URL+'/auth/v1/user',{headers:{apikey:ORDERS_KEY,Authorization:'Bearer '+session.access_token}});
-  if(c.ok)return session.access_token;
-  if(!session.refresh_token)return null;
-  const r=await fetch(ORDERS_URL+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:ORDERS_KEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:session.refresh_token})});
-  const d=await r.json().catch(()=>({}));
-  if(!r.ok||!d.access_token)return null;
-  session={...session,access_token:d.access_token,refresh_token:d.refresh_token||session.refresh_token};
-  const rem=localStorage.getItem(REMEMBER_KEY)==='1';
-  (rem?localStorage:sessionStorage).setItem('alalmie_admin_session',JSON.stringify(session));
-  return session.access_token;
+  const exp=jwtExp(session.access_token);
+  if(exp&&exp-Date.now()>60e3)return session.access_token;
+  return await refreshToken();
 }
-async function restGet(path,token){
-  const r=await fetch(ORDERS_URL+'/rest/v1/'+path,{headers:{apikey:ORDERS_KEY,Authorization:'Bearer '+token}});
+// fetch with the orders token; one retry with a fresh token on 401
+async function authFetch(url,opt={}){
+  let token=await getToken();if(!token){ordersExpired();throw new Error('جلسة الطلبات انتهت');}
+  const go=tk=>fetch(url,{...opt,headers:{...(opt.headers||{}),apikey:ORDERS_KEY,Authorization:'Bearer '+tk}});
+  let r=await go(token);
+  if(r.status===401){token=await refreshToken();if(!token){ordersExpired();throw new Error('جلسة الطلبات انتهت');}r=await go(token);}
+  return r;
+}
+async function restGet(path){
+  const r=await authFetch(ORDERS_URL+'/rest/v1/'+path);
   const d=await r.json().catch(()=>null);
   if(!r.ok)throw new Error('HTTP '+r.status);
   return d||[];
 }
 async function apiCall(payload){
-  const token=await getToken();if(!token){ordersExpired();throw new Error('جلسة الطلبات انتهت');}
-  const r=await fetch(API,{method:'POST',headers:{apikey:ORDERS_KEY,'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(payload)});
+  const r=await authFetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
   const d=await r.json().catch(()=>({}));
   if(!r.ok)throw new Error(d.error==='forbidden'?'الحساب ده مش أدمن':d.error||('خطأ '+r.status));
   return d;
@@ -309,37 +332,54 @@ async function loadCatalog(){
   TOOLS=t.data||[];PLANS=p.data||[];OFFERS=(o.data||[]).filter(x=>x.active!==false);
 }
 const toolByName=n=>TOOLS.find(t=>t.name.trim().toLowerCase()===String(n||'').trim().toLowerCase())||null;
-async function loadOrders(){
-  const token=await getToken();if(!token){ordersExpired();return false;}
-  const [rows,custs]=await Promise.all([
-    restGet('orders?select=*&order=created_at.desc&limit=500',token),
-    restGet('customer_profiles?select=user_id,username,whatsapp,email',token)
-  ]);
-  CUSTS=custs;const cm=Object.fromEntries(custs.map(c=>[c.user_id,c]));
-  const prev=byKey;byKey={};
-  ORDERS=rows.map((r,i)=>{const c=r.customer_id?cm[r.customer_id]:null,t=toolByName(r.tool);
+let RAW=new Map(),maxUp='',kSeq=0;const kOf={};
+function buildOrders(){
+  const cm=Object.fromEntries(CUSTS.map(c=>[c.user_id,c]));byKey={};
+  ORDERS=[...RAW.values()].sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)).map(r=>{const c=r.customer_id?cm[r.customer_id]:null,t=toolByName(r.tool);
     const plan=t?PLANS.find(p=>p.tool_id===t.id&&String(p.duration_ar||'').trim()===String(r.plan||r.duration||'').trim()):null;
     const phoneSender=/^\+?[\d\s-]{10,16}$/.test(String(r.sender||'').trim())?r.sender:'';
-    const o={k:'k'+i,id:r.order_id,tool:r.tool,t,plan:r.plan||r.duration||'',usd:plan&&plan.usd!=null?plan.usd:null,price:Number(r.price)||0,
+    const k=kOf[r.order_id]||(kOf[r.order_id]='k'+(kSeq++));
+    const o={k,id:r.order_id,tool:r.tool,t,plan:r.plan||r.duration||'',usd:plan&&plan.usd!=null?plan.usd:null,price:Number(r.price)||0,
       pay:r.payment_method||'',sender:r.sender||'',status:r.status,at:Date.parse(r.created_at),up:Date.parse(r.updated_at||r.created_at),
-      proof:r.proof_url||'',cust:c?c.username:'ضيف',guest:!c,phone:waNum(c&&c.whatsapp)||waNum(phoneSender)};
-    byKey[o.k]=o;return o;});
-  // new-order alert: ids we have not seen since the page opened
-  if(known){const fresh=ORDERS.filter(o=>!known.has(o.id));if(fresh.length){const o=fresh[0];o._new=true;lastNew=o.k;announce(o,fresh.length);}}
-  known=new Set(ORDERS.map(o=>o.id));
-  return true;
+      proof:r.proof_url||'',cust:c?c.username:'ضيف',guest:!c,phone:waNum(c&&c.whatsapp)||waNum(phoneSender),_new:newIds.has(r.order_id)};
+    byKey[k]=o;return o;});
+}
+let newIds=new Set();
+function mergeRows(rows){rows.forEach(r=>{RAW.set(r.order_id,r);const u=r.updated_at||r.created_at;if(!maxUp||Date.parse(u)>Date.parse(maxUp))maxUp=u;});}
+async function fetchAllOrders(){
+  const [rows,custs]=await Promise.all([
+    restGet('orders?select=*&order=created_at.desc&limit=500'),
+    restGet('customer_profiles?select=user_id,username,whatsapp,email')
+  ]);
+  return {rows,custs};
+}
+async function pollOrders(){
+  const rows=await restGet('orders?select=*&updated_at=gte.'+encodeURIComponent(maxUp)+'&order=updated_at.asc&limit=200');
+  const fresh=rows.filter(r=>!RAW.has(r.order_id));
+  const changed=rows.some(r=>{const o=RAW.get(r.order_id);return !o||o.status!==r.status||o.updated_at!==r.updated_at;});
+  if(rows.some(r=>r.customer_id&&!CUSTS.some(c=>c.user_id===r.customer_id)))CUSTS=await restGet('customer_profiles?select=user_id,username,whatsapp,email');
+  mergeRows(rows);
+  if(fresh.length){newIds=new Set(fresh.map(r=>r.order_id));setTimeout(()=>{newIds=new Set();},1800);}
+  if(changed||fresh.length)buildOrders();
+  if(fresh.length){const o=ORDERS.find(x=>x.id===fresh[fresh.length-1].order_id);if(o){lastNew=o.k;announce(o,fresh.length);}}
+  return changed||fresh.length>0;
 }
 async function refresh(manual){
   if(busy)return;busy=true;const b=$('refBtn');if(manual){b.disabled=true;b.textContent='⏳';}
-  try{if(await loadOrders()){$('live').classList.remove('off');$('live').textContent='مباشر';if(!$('layer').innerHTML)render();if(manual)toast('اتحدّث ✓');}}
-  catch(e){$('live').classList.add('off');$('live').textContent='مفيش اتصال';if(manual)toast('تعذّر التحديث: '+e.message);}
+  try{
+    let changed;
+    if(manual){const d=await fetchAllOrders();RAW=new Map();maxUp='';CUSTS=d.custs;mergeRows(d.rows);buildOrders();changed=true;}
+    else changed=await pollOrders();
+    $('live').classList.remove('off');$('live').textContent='مباشر';
+    if(changed&&!sheetOpen)render();
+    if(manual)toast('اتحدّث ✓');
+  }catch(e){$('live').classList.add('off');$('live').textContent='مفيش اتصال';if(manual)toast('تعذّر التحديث: '+e.message);}
   finally{busy=false;b.disabled=false;b.textContent='↻';}
 }
 function announce(o,n){
   beep();if(navigator.vibrate)navigator.vibrate(120);
   const nt=$('notif');nt.innerHTML=`${logo(o)}<div><b>🆕 ${n>1?n+' طلبات جديدة':'طلب جديد'} — ${esc(o.tool)}</b><small>${esc(o.cust)} · ${money(o)} · ${esc(o.pay)}${o.proof?' · 📎 إثبات مرفوع':''}</small></div>`;
   nt.classList.add('on');clearTimeout(nt._t);nt._t=setTimeout(()=>nt.classList.remove('on'),6000);
-  setTimeout(()=>{o._new=false;},1700);
 }
 function notifOpen(){$('notif').classList.remove('on');const o=byKey[lastNew];if(o)(o.proof?viewProof:openOrder)(o.k);}
 
@@ -351,7 +391,20 @@ function navHtml(){const n=ORDERS.filter(o=>o.status==='pending').length;
 function go(v,tab){
   if(v==='tools'){location.href='../tools/';return;}
   if(v==='offers'){location.href='../tools/#offers';return;}
-  cur=v;if(tab)ordTab=tab;closeLayer();render();window.scrollTo({top:0,behavior:'smooth'});}
+  if(v===cur&&(!tab||tab===ordTab)&&!sheetOpen){window.scrollTo({top:0,behavior:'smooth'});return;}
+  const stt={v,tab:tab||null};
+  if(sheetOpen){hideSheet();history.replaceState(stt,'');}   // the sheet's back step becomes this view's
+  else if(v===cur)history.replaceState(stt,'');
+  else history.pushState(stt,'');
+  cur=v;if(tab)ordTab=tab;render();window.scrollTo({top:0});}
+window.addEventListener('popstate',e=>{
+  const s=e.state||{};
+  if(sheetOpen&&!s.sheet)hideSheet();
+  if(s.sheet)return;
+  const v=s.v||'today';
+  if(v!==cur||(s.tab&&s.tab!==ordTab)){cur=v;if(s.tab)ordTab=s.tab;render();window.scrollTo({top:0});}
+  else if(!s.v&&cur!=='today'){cur='today';render();}
+});
 function render(){
   $('bNav').innerHTML=navHtml();$('railNav').innerHTML=navHtml();
   const n=ORDERS.filter(o=>o.status==='pending').length,b=$('bellDot');b.textContent=n;b.classList.toggle('hidden',!n);
@@ -436,12 +489,12 @@ async function advance(k){const o=byKey[k],nx=o&&NEXT[o.status];if(!nx)return;aw
 async function moveTo(o,to){
   const from=o.status;
   try{await setStatus(o,to);}catch(e){toast('ما اتحفظش: '+e.message);render();return;}
-  closeLayer();render();
-  if(from==='pending'&&to==='paid')waSheet(o,'paid');else if(to==='completed')waSheet(o,'completed');else toast('✓ '+st(to).ar);
+  render();
+  if(from==='pending'&&to==='paid')waSheet(o,'paid');else if(to==='completed')waSheet(o,'completed');else{closeLayer();toast('✓ '+st(to).ar);}
 }
 function askReject(k,label){const o=byKey[k];const to=o.status==='paid'?'refunded':'cancelled';
   layer(`<h3>${to==='refunded'?'↩️ استرداد الطلب؟':'✖️ رفض الطلب؟'}</h3><p style="color:var(--dim);font-size:13.5px">${esc(o.tool)} · ${esc(o.plan)} · ${money(o)}<br>العميل: ${esc(o.cust)} · <span dir="ltr">#${esc(o.id)}</span></p>
-  <div class="acts"><button class="b3d bad" onclick="confirmReject('${k}','${to}')">${to==='refunded'?'أيوه، استرداد':'أيوه، ارفض'}</button><button class="b3d" onclick="closeLayer();render()">لا</button></div>`);}
+  <div class="acts"><button class="b3d bad" onclick="confirmReject('${k}','${to}')">${to==='refunded'?'أيوه، استرداد':'أيوه، ارفض'}</button><button class="b3d" onclick="closeLayer()">لا</button></div>`);}
 async function confirmReject(k,to){const o=byKey[k];try{await setStatus(o,to);}catch(e){toast('ما اتحفظش: '+e.message);return;}closeLayer();render();toast(to==='refunded'?'↩️ الطلب اتعلّم مسترد':'✖️ الطلب اترفض');}
 function waText(o,kind){
   const who=o.guest?'':' '+o.cust;
@@ -470,8 +523,44 @@ function openOrder(k){const o=byKey[k];if(!o)return;const s=st(o.status),nx=NEXT
 function viewProof(k){const o=byKey[k];layer(`<h3>📎 إثبات الدفع <small style="color:var(--dim);font-size:12px" dir="ltr">#${esc(o.id)}</small></h3><a href="${esc(o.proof)}" target="_blank" rel="noopener"><img class="bigproof" src="${esc(o.proof)}" alt=""></a>
   <div class="kv"><span>المبلغ المطلوب</span><b>${money(o)}${o.usd!=null&&/binance/i.test(o.pay)?' · $'+esc(o.usd):''}</b></div><div class="kv"><span>طريقة الدفع</span><b>${esc(o.pay)}</b></div><div class="kv"><span>المحوّل منه</span><b dir="ltr">${esc(o.sender)}</b></div>
   ${o.status==='pending'?`<div class="acts"><button class="b3d ok" onclick="advance('${o.k}')">قبول الدفع</button><button class="b3d bad" onclick="askReject('${o.k}')">رفض</button></div>`:''}<button class="b3d block" onclick="closeLayer()">قفل</button>`);}
-function layer(html){$('layer').innerHTML=`<div class="scrim" onclick="closeLayer()"></div><div class="sheet glass"><div class="grab"></div>${html}</div>`;}
-function closeLayer(){$('layer').innerHTML='';}
+let sheetOpen=false;
+function layer(html){
+  const s=$('layer').querySelector('.sheet');
+  if(sheetOpen&&s){s.querySelector('.sbody').innerHTML=html;s.scrollTop=0;return;}   // replace content, same back step
+  $('layer').innerHTML=`<div class="scrim" onclick="closeLayer()"></div><div class="sheet glass"><div class="grab"></div><div class="sbody">${html}</div></div>`;
+  if(!sheetOpen){sheetOpen=true;history.pushState({...(history.state||{}),sheet:1},'');}
+  bindSheetDrag($('layer').querySelector('.sheet'));
+}
+function hideSheet(){sheetOpen=false;$('layer').innerHTML='';if(ORDERS.length)render();}
+function closeLayer(){
+  if(!sheetOpen){$('layer').innerHTML='';return;}
+  if(history.state&&history.state.sheet)history.back();   // popstate hides it, so back and ✕ do the same thing
+  else hideSheet();
+}
+function bindSheetDrag(sh){
+  if(!sh||!matchMedia('(max-width:899px)').matches)return;
+  const scrim=$('layer').querySelector('.scrim');
+  let y0=0,t0=0,dy=0,mode=null;
+  sh.addEventListener('touchstart',e=>{
+    if(e.touches.length!==1||(e.target.closest&&e.target.closest('input,textarea,select,a.b3d')))return;
+    y0=e.touches[0].clientY;t0=Date.now();dy=0;
+    const top=y0-sh.getBoundingClientRect().top<48;
+    mode=(top||sh.scrollTop<=0)?'wait':null;
+  },{passive:true});
+  sh.addEventListener('touchmove',e=>{
+    if(!mode)return;const my=e.touches[0].clientY-y0;
+    if(mode==='wait'){if(my<-4){mode=null;return;}if(my<8)return;mode='drag';sh.style.transition='none';}
+    dy=Math.max(0,my);sh.style.transform=`translateY(${dy}px)`;if(scrim)scrim.style.opacity=String(1-Math.min(.7,dy/(sh.offsetHeight||500)));
+    e.preventDefault();
+  },{passive:false});
+  const end=()=>{
+    if(mode!=='drag'){mode=null;return;}mode=null;
+    const v=dy/Math.max(1,Date.now()-t0);sh.style.transition='transform .2s ease';
+    if(dy>sh.offsetHeight*0.3||(v>0.6&&dy>40)){sh.style.transform='translateY(110%)';if(scrim)scrim.style.opacity='0';setTimeout(closeLayer,190);}
+    else{sh.style.transform='';if(scrim)scrim.style.opacity='';}
+  };
+  sh.addEventListener('touchend',end);sh.addEventListener('touchcancel',end);
+}
 
 /* ---------- more ---------- */
 function more(){
@@ -529,16 +618,24 @@ setInterval(()=>{if(document.visibilityState==='visible'&&session)refresh(false)
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&session)refresh(false);});
 
 /* ---------- boot ---------- */
-async function boot(){
+async function catalogOk(){
   const {data:{session:cs}}=await catalogSb.auth.getSession();
-  if(!cs){location.replace('../');return;}
+  if(!cs)return false;
   const {data:aal,error}=await catalogSb.auth.mfa.getAuthenticatorAssuranceLevel();
-  if(error||aal.currentLevel!=='aal2'){location.replace('../');return;}
+  return !error&&aal.currentLevel==='aal2';
+}
+async function boot(){
   session=ordersSession();
-  if(!session){bootMsg('لوحة الطلبات مش داخلة على الجهاز ده.<br><a href="../" style="color:var(--neon);font-weight:800">ارجع للرئيسية ودوس على مربع الطلبات</a>');return;}
+  const authP=catalogOk();
+  if(!session){if(!await authP){location.replace('../');return;}
+    bootMsg('لوحة الطلبات مش داخلة على الجهاز ده.<br><a href="../" style="color:var(--neon);font-weight:800">ارجع للرئيسية ودوس على مربع الطلبات</a>');return;}
+  const ordP=fetchAllOrders();ordP.catch(()=>{});
+  if(!await authP){location.replace('../');return;}
   $('hiName').textContent=session.username||localStorage.getItem('alalmie_admin_user')||'';
-  try{await loadCatalog();}catch(e){toast(e.message);}
-  try{if(!await loadOrders())return;}catch(e){bootMsg('تعذّر تحميل الطلبات: '+esc(e.message)+'<br><button class="b3d sm" style="margin-top:10px" onclick="location.reload()">جرّب تاني</button>');return;}
+  const catP=loadCatalog().catch(e=>toast(e.message));
+  try{const d=await ordP;CUSTS=d.custs;mergeRows(d.rows);}catch(e){if(!session)return;bootMsg('تعذّر تحميل الطلبات: '+esc(e.message)+'<br><button class="b3d sm" style="margin-top:10px" onclick="location.reload()">جرّب تاني</button>');return;}
+  await catP;buildOrders();
+  history.replaceState({v:'today'},'');
   $('vBoot').classList.add('hidden');$('vApp').classList.remove('hidden');render();
 }
 catalogSb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT')location.replace('../');});

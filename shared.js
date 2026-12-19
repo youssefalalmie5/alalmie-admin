@@ -87,3 +87,12 @@ async function signOutEverything(){
   localStorage.removeItem('alalmie_admin_session');sessionStorage.removeItem('alalmie_admin_session');localStorage.removeItem('alalmie_orders_fail');
   try{await catalogSb.auth.signOut();}catch(e){}
 }
+
+// service worker (sw.js next to this file): faster reopening; pages still load fresh from the network
+(function(){
+  try{
+    if(!('serviceWorker' in navigator))return;
+    const base=new URL('./',document.currentScript.src);
+    addEventListener('load',()=>navigator.serviceWorker.register(new URL('sw.js',base).href,{scope:base.pathname}).catch(()=>{}));
+  }catch(e){}
+})();

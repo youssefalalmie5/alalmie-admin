@@ -1,0 +1,32 @@
+// Admin service worker: makes reopening the admin fast.
+//  - vendor library, icons, fonts: served from the cache at once, refreshed in the background
+//  - pages, neon.css, shared.js: always from the network (so updates show right away), cache only when offline
+//  - Supabase / API calls: never touched
+const CACHE='alalmie-admin-v1';
+const BASE=new URL('./',self.location).pathname;            // /alalmie-admin/
+self.addEventListener('install',e=>self.skipWaiting());
+self.addEventListener('activate',e=>e.waitUntil((async()=>{
+  for(const k of await caches.keys())if(k.startsWith('alalmie-admin-')&&k!==CACHE)await caches.delete(k);
+  await self.clients.claim();
+})()));
+function swr(e){
+  return caches.open(CACHE).then(c=>c.match(e.request).then(hit=>{
+    const net=fetch(e.request).then(r=>{if(r&&r.ok)c.put(e.request,r.clone());return r;}).catch(()=>hit);
+    if(hit){e.waitUntil(net);return hit;}
+    return net;
+  }));
+}
+function networkFirst(e){
+  return fetch(e.request).then(r=>{if(r&&r.ok){const cl=r.clone();caches.open(CACHE).then(c=>c.put(e.request,cl));}return r;})
+    .catch(()=>caches.match(e.request).then(h=>h||Response.error()));
+}
+self.addEventListener('fetch',e=>{
+  const req=e.request;if(req.method!=='GET')return;
+  const u=new URL(req.url);
+  if(u.origin!==self.location.origin)return;                 // Supabase, CDNs: straight to the network
+  if(u.pathname.startsWith('/-Alalmie-Store/fonts/'))return e.respondWith(swr(e));
+  if(!u.pathname.startsWith(BASE))return;
+  const p=u.pathname.slice(BASE.length);
+  if(p.startsWith('vendor/')||/\.(png|woff2|svg|ico)$/.test(p)||p==='manifest.json')return e.respondWith(swr(e));
+  if(req.mode==='navigate'||/\.(css|js|html)$/.test(p)||p===''||p.endsWith('/'))return e.respondWith(networkFirst(e));
+});
