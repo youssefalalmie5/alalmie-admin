@@ -214,6 +214,11 @@ body::after{left:-50%;right:-50%;bottom:-10%;height:50vh;background-image:linear
 .dlv-h small{margin-inline-start:auto;color:var(--dim);font-weight:600;font-size:11.5px}
 .dlv-hint{color:var(--dim);font-size:12px;margin:4px 0 2px}
 textarea.inp{resize:vertical;font:inherit;color:inherit}
+.pushcard{border-radius:18px;padding:12px 14px;margin:4px 0 12px;border-color:rgba(34,211,238,.4)}
+.pushcard:empty{display:none}
+.pushcard .pc-h{font-weight:900;font-size:14px}
+.pushcard p{color:var(--dim);font-size:12.5px;margin:4px 0 0}
+.pushcard .acts:empty{display:none}
 .sheet .wa-none{font-size:12.5px;color:#fbbf24;margin:6px 0}
 </style>
 <link rel="icon" href="../icon-192.png">
@@ -415,7 +420,7 @@ function render(){
   const n=ORDERS.filter(o=>o.status==='pending').length,b=$('bellDot');b.textContent=n;b.classList.toggle('hidden',!n);
   const h=new Date().getHours();$('hiTime').textContent=h<12?'صباح الخير':'مساء الخير';
   $('view').innerHTML=cur==='today'?today():cur==='orders'?orders():more();
-  bindSwipe();bindDrag();
+  bindSwipe();bindDrag();paintPush();
 }
 
 /* ---------- today ---------- */
@@ -427,7 +432,7 @@ function today(){
   const queue=[...proof,...ORDERS.filter(o=>o.status==='paid')].sort((a,b)=>a.at-b.at);
   const noProof=pend.filter(o=>!o.proof).length;
   const kpi=(c,ic,n,l,act)=>`<div class="kpi glass" style="--c:${c}" onclick="${act}"><div class="ic">${ic}</div><div class="n">${n}</div><div class="l">${l}</div></div>`;
-  return `<div class="kpis">${kpi('#f59e0b','📎',proof.length,'إثباتات مستنية مراجعة',"go('orders','pending')")}${kpi('#3b82f6','🧾',todayO.length,'طلبات النهارده',"go('orders','pending')")}
+  return `<div class="pushcard glass" data-push="mini"></div><div class="kpis">${kpi('#f59e0b','📎',proof.length,'إثباتات مستنية مراجعة',"go('orders','pending')")}${kpi('#3b82f6','🧾',todayO.length,'طلبات النهارده',"go('orders','pending')")}
     ${kpi('#22c55e','💰',fmt(sales)+'<small> ج.م</small>','مبيعات النهارده (مدفوع وبعده)',"go('orders','completed')")}${kpi('#a855f7','🔥',liveOffers().length,'عروض شغالة',"go('offers')")}</div>
   <div class="grid2"><div>
     <div class="h2">⚡ محتاج تتصرف فيها <small>${queue.length}</small></div>
@@ -595,10 +600,79 @@ function bindSheetDrag(sh){
   sh.addEventListener('touchend',end);sh.addEventListener('touchcancel',end);
 }
 
+/* ---------- phone notifications for new orders (Web Push via the admin-push edge function) ---------- */
+const PUSH_FN=ORDERS_URL+'/functions/v1/admin-push';
+async function pushApi(action,extra){
+  const r=await authFetch(PUSH_FN,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...(extra||{})})});
+  const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error==='forbidden'?'الحساب ده مش أدمن':d.error||('خطأ '+r.status));return d;
+}
+const isIOS=()=>/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const b64uDec=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((s.length+3)%4)),c=>c.charCodeAt(0));
+async function swReg(){
+  const scope=new URL('../',location.href).pathname;
+  await navigator.serviceWorker.register(new URL('../sw.js',location.href).href,{scope});
+  return await navigator.serviceWorker.ready;
+}
+async function pushState(){
+  if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window))return isIOS()&&!standalone()?'ios':'unsupported';
+  if(Notification.permission==='denied')return 'denied';
+  try{const reg=await navigator.serviceWorker.getRegistration(new URL('../',location.href).href);const s=reg&&await reg.pushManager.getSubscription();return s&&Notification.permission==='granted'?'on':'off';}catch(e){return 'off';}
+}
+async function enablePush(){
+  const stt=await pushState();
+  if(stt==='ios'){toast('على iPhone: ضيف الإدارة للشاشة الرئيسية الأول وافتحها من هناك');return;}
+  if(stt==='unsupported'){toast('المتصفح ده مش بيدعم الإشعارات');return;}
+  if(stt==='denied'){toast('الإشعارات مقفولة للموقع ده من إعدادات المتصفح — افتحها من هناك');return;}
+  const btn=$('pushBtn');if(btn){btn.disabled=true;btn.textContent='⏳ جاري التفعيل…';}
+  try{
+    const perm=await Notification.requestPermission();
+    if(perm!=='granted')throw new Error('محتاج توافق على الإشعارات');
+    const [reg,cfg]=await Promise.all([swReg(),pushApi('config')]);
+    let sub=await reg.pushManager.getSubscription();
+    const key=b64uDec(cfg.publicKey);
+    if(sub){const old=sub.options&&sub.options.applicationServerKey?new Uint8Array(sub.options.applicationServerKey):null;
+      if(!old||old.length!==key.length||old.some((x,i)=>x!==key[i])){await sub.unsubscribe();sub=null;}}
+    if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+    await pushApi('subscribe',{subscription:sub.toJSON()});
+    toast('الإشعارات اتفعلت ✓');
+    await pushApi('test').catch(()=>{});
+  }catch(e){toast('ما اتفعلتش: '+e.message);}
+  pushSt=null;if(cur==='more'||cur==='today')render();
+}
+async function disablePush(){
+  try{const reg=await navigator.serviceWorker.getRegistration(new URL('../',location.href).href);const s=reg&&await reg.pushManager.getSubscription();
+    if(s){await pushApi('unsubscribe',{endpoint:s.endpoint}).catch(()=>{});await s.unsubscribe();}toast('الإشعارات اتقفلت على الجهاز ده');}catch(e){toast(e.message);}
+  pushSt=null;render();
+}
+async function testPush(){try{const d=await pushApi('test');toast(d.push&&d.push.sent?'اتبعت إشعار تجريبي ✓':'مفيش جهاز مفعّل يستقبل');}catch(e){toast(e.message);}}
+// fills the notification card(s) after render (state is async)
+let pushSt=null;   // cached so re-renders (every poll) paint at once without a jump
+function paintPush(){
+  if(!document.querySelector('[data-push]'))return;
+  if(pushSt)fillPush(pushSt);
+  pushState().then(s=>{if(s!==pushSt){pushSt=s;fillPush(s);}});
+}
+function fillPush(s){
+  const els=document.querySelectorAll('[data-push]');
+  els.forEach(el=>{
+    const mini=el.dataset.push==='mini';
+    if(mini&&(s==='on'||s==='unsupported'||localStorage.getItem('alalmie_push_hide')==='1')){el.remove();return;}
+    const txt={on:'✅ مفعّلة على الجهاز ده: هيوصلك إشعار بصوت أول ما ييجي طلب، حتى لو الإدارة مقفولة.',off:'هيوصلك إشعار بصوت على الموبايل أول ما حد يعمل طلب، حتى لو الإدارة مقفولة.',
+      denied:'الإشعارات مقفولة من إعدادات المتصفح للموقع ده. افتحها من إعدادات الموقع وارجع دوس تفعيل.',ios:'على iPhone الإشعارات بتشتغل بس لما تضيف الإدارة للشاشة الرئيسية (مشاركة ← إضافة إلى الشاشة الرئيسية) وتفتحها من هناك.',
+      unsupported:'المتصفح ده مش بيدعم إشعارات الويب. جرّب Chrome.'}[s];
+    el.innerHTML=`<div class="pc-h">🔔 إشعارات الطلبات الجديدة</div><p>${txt}</p><div class="acts">`
+      +(s==='on'?`<button class="b3d" onclick="testPush()">إشعار تجريبي</button><button class="b3d bad" onclick="disablePush()">إيقاف</button>`
+        :s==='off'||s==='denied'?`<button class="b3d main" id="pushBtn" onclick="enablePush()">فعّل على الجهاز ده</button>${mini?`<button class="b3d" onclick="localStorage.setItem('alalmie_push_hide','1');this.closest('[data-push]').remove()">بعدين</button>`:''}`:'')
+      +`</div>`;
+  });
+}
+navigator.serviceWorker&&navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.type==='refresh'&&session)refresh(false);});
+
 /* ---------- more ---------- */
 function more(){
   const L=(href,ic,t,s)=>`<a class="glass" href="${href}"><i>${ic}</i><div><b>${t}</b><small>${s}</small></div></a>`;
-  return `<div class="h2">☰ المزيد</div><div class="links">
+  return `<div class="h2">☰ المزيد</div><div class="pushcard glass" data-push="full"></div><div class="links">
     ${L('../tools/','🛠️','الأدوات والأسعار','الباقات واللوجوهات والترتيب')}
     ${L('../tools/#offers','🏷️','العروض','العروض الشغالة ومواعيد انتهائها')}
     ${L('../orders/','👥','العملاء والاشتراكات والسجل','لوحة الطلبات الكاملة القديمة (الأرصدة، الأكواد، الاشتراكات)')}

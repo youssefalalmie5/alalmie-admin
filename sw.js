@@ -30,3 +30,22 @@ self.addEventListener('fetch',e=>{
   if(p.startsWith('vendor/')||/\.(png|woff2|svg|ico)$/.test(p)||p==='manifest.json')return e.respondWith(swr(e));
   if(req.mode==='navigate'||/\.(css|js|html)$/.test(p)||p===''||p.endsWith('/'))return e.respondWith(networkFirst(e));
 });
+
+// ---------- "new order" push notifications (sent by the admin-push edge function) ----------
+self.addEventListener('push',e=>{
+  let d={};
+  try{d=e.data?e.data.json():{};}catch(_){d={body:e.data?e.data.text():''};}
+  e.waitUntil(self.registration.showNotification(d.title||'🆕 طلب جديد',{
+    body:d.body||'',icon:BASE+'icon-192.png',tag:d.tag||'order',renotify:true,requireInteraction:false,
+    vibrate:[200,100,200,100,300],dir:'rtl',lang:'ar',data:{url:d.url||(self.location.origin+BASE+'cc/')}
+  }));
+});
+self.addEventListener('notificationclick',e=>{
+  e.notification.close();
+  const target=(e.notification.data&&e.notification.data.url)||(self.location.origin+BASE+'cc/');
+  e.waitUntil((async()=>{
+    const list=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+    for(const c of list){if(c.url.includes('/cc/')){await c.focus();c.postMessage({type:'refresh'});return;}}
+    await self.clients.openWindow(target);
+  })());
+});
