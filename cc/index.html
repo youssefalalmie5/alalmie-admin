@@ -209,6 +209,11 @@ body::after{left:-50%;right:-50%;bottom:-10%;height:50vh;background-image:linear
   .scrim{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(0,0,0,.62)}
 }
 @media(prefers-reduced-motion:reduce){body::after,.oc.new{animation:none}}
+.dlv{margin-top:14px;padding:12px;border-radius:16px;border:1px solid rgba(34,211,238,.35);background:color-mix(in srgb,var(--neon) 7%,transparent)}
+.dlv-h{font-weight:900;font-size:14px;display:flex;align-items:center;gap:8px}
+.dlv-h small{margin-inline-start:auto;color:var(--dim);font-weight:600;font-size:11.5px}
+.dlv-hint{color:var(--dim);font-size:12px;margin:4px 0 2px}
+textarea.inp{resize:vertical;font:inherit;color:inherit}
 .sheet .wa-none{font-size:12.5px;color:#fbbf24;margin:6px 0}
 </style>
 <link rel="icon" href="../icon-192.png">
@@ -341,7 +346,7 @@ function buildOrders(){
     const k=kOf[r.order_id]||(kOf[r.order_id]='k'+(kSeq++));
     const o={k,id:r.order_id,tool:r.tool,t,plan:r.plan||r.duration||'',usd:plan&&plan.usd!=null?plan.usd:null,price:Number(r.price)||0,
       pay:r.payment_method||'',sender:r.sender||'',status:r.status,at:Date.parse(r.created_at),up:Date.parse(r.updated_at||r.created_at),
-      proof:r.proof_url||'',cust:c?c.username:'ضيف',guest:!c,phone:waNum(c&&c.whatsapp)||waNum(phoneSender),_new:newIds.has(r.order_id)};
+      proof:r.proof_url||'',cust:c?c.username:'ضيف',guest:!c,phone:waNum(c&&c.whatsapp)||waNum(phoneSender),dlv:r.delivery&&typeof r.delivery==='object'?r.delivery:null,_new:newIds.has(r.order_id)};
     byKey[k]=o;return o;});
 }
 let newIds=new Set();
@@ -356,7 +361,7 @@ async function fetchAllOrders(){
 async function pollOrders(){
   const rows=await restGet('orders?select=*&updated_at=gte.'+encodeURIComponent(maxUp)+'&order=updated_at.asc&limit=200');
   const fresh=rows.filter(r=>!RAW.has(r.order_id));
-  const changed=rows.some(r=>{const o=RAW.get(r.order_id);return !o||o.status!==r.status||o.updated_at!==r.updated_at;});
+  const changed=rows.some(r=>{const o=RAW.get(r.order_id);return !o||o.status!==r.status||o.updated_at!==r.updated_at||JSON.stringify(o.delivery||null)!==JSON.stringify(r.delivery||null);});
   if(rows.some(r=>r.customer_id&&!CUSTS.some(c=>c.user_id===r.customer_id)))CUSTS=await restGet('customer_profiles?select=user_id,username,whatsapp,email');
   mergeRows(rows);
   if(fresh.length){newIds=new Set(fresh.map(r=>r.order_id));setTimeout(()=>{newIds=new Set();},1800);}
@@ -460,7 +465,7 @@ function card(o,queue){
   return `<div class="oc glass${o._new?' new':''}" data-k="${o.k}" draggable="true">
     <div class="r1" onclick="openOrder('${o.k}')">${logo(o)}<div class="nm"><b>${esc(o.tool)}</b><small>${esc(o.plan)} · ${esc(o.cust)}</small></div>
       <div class="amt"><b>${money(o)}</b><small>${ago(o.at)}</small></div></div>
-    <div class="meta"><span class="tag ${s.t}">${s.ar}</span>${proofTag}<span class="tag">💳 ${esc(o.pay)}</span><span class="tag" dir="ltr">#${esc(o.id)}</span></div>
+    <div class="meta"><span class="tag ${s.t}">${s.ar}</span>${proofTag}<span class="tag">💳 ${esc(o.pay)}</span>${o.dlv?'<span class="tag ok">🔑 البيانات اتبعتت</span>':''}<span class="tag" dir="ltr">#${esc(o.id)}</span></div>
     ${o.proof&&(queue||o.status==='pending')?`<div class="proof"><div class="thumb" onclick="viewProof('${o.k}')"><img src="${esc(o.proof)}" alt="" loading="lazy"></div><div style="font-size:12px;color:var(--dim)">المحوّل منه: <b dir="ltr" style="color:var(--text)">${esc(o.sender)}</b></div></div>`:''}
     ${nx?`<div class="acts"><button class="b3d ${o.status==='pending'?'ok':'main'}" onclick="advance('${o.k}')">${nx[1]}</button>${o.status==='pending'?`<button class="b3d bad" onclick="askReject('${o.k}')">رفض</button>`:''}</div>`:''}
   </div>`;
@@ -496,13 +501,18 @@ function askReject(k,label){const o=byKey[k];const to=o.status==='paid'?'refunde
   layer(`<h3>${to==='refunded'?'↩️ استرداد الطلب؟':'✖️ رفض الطلب؟'}</h3><p style="color:var(--dim);font-size:13.5px">${esc(o.tool)} · ${esc(o.plan)} · ${money(o)}<br>العميل: ${esc(o.cust)} · <span dir="ltr">#${esc(o.id)}</span></p>
   <div class="acts"><button class="b3d bad" onclick="confirmReject('${k}','${to}')">${to==='refunded'?'أيوه، استرداد':'أيوه، ارفض'}</button><button class="b3d" onclick="closeLayer()">لا</button></div>`);}
 async function confirmReject(k,to){const o=byKey[k];try{await setStatus(o,to);}catch(e){toast('ما اتحفظش: '+e.message);return;}closeLayer();render();toast(to==='refunded'?'↩️ الطلب اتعلّم مسترد':'✖️ الطلب اترفض');}
+function dlvLines(o){const d=o.dlv;if(!d)return '';
+  return '\n🔑 بيانات التفعيل:'+(d.user?'\nاليوزر: '+d.user:'')+(d.pass?'\nالباسورد: '+d.pass:'')+(d.note?'\n'+d.note:'');}
 function waText(o,kind){
   const who=o.guest?'':' '+o.cust;
+  // guests have no account page: their activation details go in the WhatsApp message; customers with an account see them on the site
+  if(kind==='delivery')return o.guest?`أهلاً 👋\nطلبك رقم ${o.id} جاهز ✅\n🛠️ ${o.tool} — ${o.plan}${dlvLines(o)}\nلو احتجت أي مساعدة إحنا موجودين.\nالعالمي Store`
+    :`أهلاً${who} 👋\nطلبك رقم ${o.id} جاهز ✅\n🛠️ ${o.tool} — ${o.plan}\n🔑 بيانات التفعيل موجودة في حسابك على الموقع: حسابي ← الطلبات ← دوس على الطلب.\nالعالمي Store`;
   if(kind==='paid')return `أهلاً${who} 👋\nتم تأكيد الدفع لطلبك رقم ${o.id} ✅\n🛠️ ${o.tool} — ${o.plan}\n💰 ${money(o)}\nجاري التنفيذ دلوقتي، وهنبلغك أول ما يخلص.\nالعالمي Store`;
-  return `أهلاً${who} 👋\nطلبك رقم ${o.id} اتسلّم ✅\n🛠️ ${o.tool} — ${o.plan}\nشكراً لثقتك، ولو احتجت أي حاجة إحنا موجودين.\nالعالمي Store`;
+  return `أهلاً${who} 👋\nطلبك رقم ${o.id} اتسلّم ✅\n🛠️ ${o.tool} — ${o.plan}${o.dlv?(o.guest?dlvLines(o):'\n🔑 بيانات التفعيل في حسابك على الموقع (حسابي ← الطلبات).'):''}\nشكراً لثقتك، ولو احتجت أي حاجة إحنا موجودين.\nالعالمي Store`;
 }
 function waSheet(o,kind){
-  layer(`<h3>${kind==='paid'?'✅ الدفع اتأكد':'📦 الطلب اتسلّم'}</h3>
+  layer(`<h3>${kind==='paid'?'✅ الدفع اتأكد':kind==='delivery'?'🔑 بيانات التفعيل اتحفظت':'📦 الطلب اتسلّم'}</h3>${kind==='delivery'?`<p style="color:var(--dim);font-size:12.5px;margin-bottom:6px">${o.guest?'العميل ده ضيف (من غير حساب)، فالبيانات مش هتظهرله في الموقع. ابعتهاله في الرسالة دي.':'البيانات ظاهرة دلوقتي للعميل في حسابه على الموقع.'}</p>`:''}
   ${o.phone?`<p style="color:var(--dim);font-size:13px">الرسالة دي جاهزة للعميل على <b dir="ltr">+${esc(o.phone)}</b>:</p>`:`<p class="wa-none">مفيش رقم واتساب معروف للطلب ده (المحوّل منه: <span dir="ltr">${esc(o.sender)}</span>) — انسخ الرسالة وابعتها بنفسك.</p>`}
   <div class="wamsg" id="wam">${esc(waText(o,kind))}</div>
   <div class="acts">${o.phone?`<a class="b3d ok" style="text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/${o.phone}?text=${encodeURIComponent(waText(o,kind))}" onclick="setTimeout(closeLayer,300)">📲 ابعت على واتساب</a>`:''}<button class="b3d" onclick="copyWa()">📋 نسخ</button></div>
@@ -517,9 +527,32 @@ function openOrder(k){const o=byKey[k];if(!o)return;const s=st(o.status),nx=NEXT
   <div class="kv"><span>المحوّل منه</span><b dir="ltr">${esc(o.sender)}</b></div>
   <div class="kv"><span>اتعمل</span><b>${fdate(o.at)}</b></div>${o.up-o.at>3e4?`<div class="kv"><span>آخر تغيير</span><b>${fdate(o.up)}</b></div>`:''}
   ${o.proof?`<a href="${esc(o.proof)}" target="_blank" rel="noopener"><img class="bigproof" src="${esc(o.proof)}" alt="إثبات الدفع"></a>`:'<p style="color:var(--dim);margin:10px 0">بدون صورة إثبات</p>'}
+  ${['paid','processing','completed'].includes(o.status)?dlvEditor(o):''}
   ${nx?`<div class="acts"><button class="b3d ${o.status==='pending'?'ok':'main'}" onclick="advance('${o.k}')">${nx[1]}</button>${['pending','paid'].includes(o.status)?`<button class="b3d bad" onclick="askReject('${o.k}')">${o.status==='paid'?'استرداد':'رفض'}</button>`:''}</div>`:''}
   ${o.status==='completed'?`<div class="acts"><button class="b3d" onclick="waSheet(byKey['${o.k}'],'completed')">📲 رسالة التسليم</button></div>`:''}
   <button class="b3d block" onclick="closeLayer()">قفل</button>`);}
+function dlvEditor(o){const d=o.dlv||{};
+  return `<div class="dlv"><div class="dlv-h">🔑 بيانات التفعيل للعميل${d.at?`<small>آخر حفظ ${ago(Date.parse(d.at))}</small>`:''}</div>
+  <p class="dlv-hint">${o.guest?'العميل ضيف: مش هيشوفها في الموقع، وهتطلعلك في رسالة واتساب جاهزة بعد الحفظ.':'هتظهر للعميل في حسابه على الموقع (حسابي ← الطلبات) أول ما تحفظ.'}</p>
+  <label class="field">اليوزر نيم</label><input class="inp" id="dUser" dir="ltr" autocomplete="off" maxlength="200" value="${esc(d.user||'')}">
+  <label class="field">الباسورد</label><input class="inp" id="dPass" dir="ltr" autocomplete="off" maxlength="200" value="${esc(d.pass||'')}">
+  <label class="field">ملاحظة / النتيجة</label><textarea class="inp" id="dNote" rows="3" maxlength="1000">${esc(d.note||'')}</textarea>
+  <div class="acts"><button class="b3d main" id="dSave" onclick="saveDelivery('${o.k}')">💾 ${o.dlv?'تحديث البيانات':'حفظ وإظهار للعميل'}</button>${o.dlv?`<button class="b3d bad" onclick="saveDelivery('${o.k}',true)">مسح</button>`:''}</div></div>`;}
+async function saveDelivery(k,clear){
+  const o=byKey[k];if(!o)return;
+  const body=clear?null:{user:$('dUser').value,pass:$('dPass').value,note:$('dNote').value};
+  if(!clear&&!body.user.trim()&&!body.pass.trim()&&!body.note.trim()){toast('اكتب اليوزر أو الباسورد أو ملاحظة');return;}
+  if(clear&&!confirm('مسح بيانات التفعيل من عند العميل؟'))return;
+  const b=$('dSave');if(b){b.disabled=true;b.textContent='⏳ بيتحفظ…';}
+  try{
+    const r=await authFetch(ORDERS_URL+'/rest/v1/rpc/admin_set_order_delivery',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p_order_id:o.id,p_delivery:body})});
+    const d=await r.json().catch(()=>null);
+    if(!r.ok)throw new Error(d&&/forbidden/.test(d.message||'')?'الحساب ده مش أدمن':(d&&d.message)||('خطأ '+r.status));
+    const raw=RAW.get(o.id);if(raw){raw.delivery=d;raw.updated_at=new Date().toISOString();}
+    buildOrders();render();const n=ORDERS.find(x=>x.id===o.id);
+    if(clear){toast('اتمسحت');openOrder(n.k);}else waSheet(n,'delivery');
+  }catch(e){toast('ما اتحفظش: '+e.message);if(b){b.disabled=false;b.textContent='💾 حفظ وإظهار للعميل';}}
+}
 function viewProof(k){const o=byKey[k];layer(`<h3>📎 إثبات الدفع <small style="color:var(--dim);font-size:12px" dir="ltr">#${esc(o.id)}</small></h3><a href="${esc(o.proof)}" target="_blank" rel="noopener"><img class="bigproof" src="${esc(o.proof)}" alt=""></a>
   <div class="kv"><span>المبلغ المطلوب</span><b>${money(o)}${o.usd!=null&&/binance/i.test(o.pay)?' · $'+esc(o.usd):''}</b></div><div class="kv"><span>طريقة الدفع</span><b>${esc(o.pay)}</b></div><div class="kv"><span>المحوّل منه</span><b dir="ltr">${esc(o.sender)}</b></div>
   ${o.status==='pending'?`<div class="acts"><button class="b3d ok" onclick="advance('${o.k}')">قبول الدفع</button><button class="b3d bad" onclick="askReject('${o.k}')">رفض</button></div>`:''}<button class="b3d block" onclick="closeLayer()">قفل</button>`);}
