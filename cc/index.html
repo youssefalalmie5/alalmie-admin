@@ -495,7 +495,7 @@ async function setStatus(o,to){
   await apiCall({action:'admin_update_order',order_id:o.id,status:to});
   o.status=to;o.up=Date.now();
 }
-async function advance(k){const o=byKey[k],nx=o&&NEXT[o.status];if(!nx)return;await moveTo(o,nx[0]);}
+async function advance(k){const o=byKey[k],nx=o&&NEXT[o.status];if(!nx)return;if(nx[0]==='completed')return deliverSheet(o);await moveTo(o,nx[0]);}
 async function moveTo(o,to){
   const from=o.status;
   try{await setStatus(o,to);}catch(e){toast('ما اتحفظش: '+e.message);render();return;}
@@ -532,10 +532,34 @@ function openOrder(k){const o=byKey[k];if(!o)return;const s=st(o.status),nx=NEXT
   <div class="kv"><span>المحوّل منه</span><b dir="ltr">${esc(o.sender)}</b></div>
   <div class="kv"><span>اتعمل</span><b>${fdate(o.at)}</b></div>${o.up-o.at>3e4?`<div class="kv"><span>آخر تغيير</span><b>${fdate(o.up)}</b></div>`:''}
   ${o.proof?`<a href="${esc(o.proof)}" target="_blank" rel="noopener"><img class="bigproof" src="${esc(o.proof)}" alt="إثبات الدفع"></a>`:'<p style="color:var(--dim);margin:10px 0">بدون صورة إثبات</p>'}
-  ${['paid','processing','completed'].includes(o.status)?dlvEditor(o):''}
+  ${o.status==='completed'?dlvEditor(o):''}
   ${nx?`<div class="acts"><button class="b3d ${o.status==='pending'?'ok':'main'}" onclick="advance('${o.k}')">${nx[1]}</button>${['pending','paid'].includes(o.status)?`<button class="b3d bad" onclick="askReject('${o.k}')">${o.status==='paid'?'استرداد':'رفض'}</button>`:''}</div>`:''}
   ${o.status==='completed'?`<div class="acts"><button class="b3d" onclick="waSheet(byKey['${o.k}'],'completed')">📲 رسالة التسليم</button></div>`:''}
   <button class="b3d block" onclick="closeLayer()">قفل</button>`);}
+// "تم التسليم": write the tool's username / password, then one tap saves them and marks the order delivered
+function deliverSheet(o){const d=o.dlv||{};
+  layer(`<h3>📦 تسليم الطلب</h3><p style="color:var(--dim);font-size:13px;margin:-4px 0 8px">${esc(o.tool)} · ${esc(o.plan)} · ${esc(o.cust)} · <span dir="ltr">#${esc(o.id)}</span></p>
+  <div class="dlv"><p class="dlv-hint">${o.guest?'العميل ضيف: البيانات هتطلعلك في رسالة واتساب جاهزة بعد التسليم (ولو متابع على Telegram هتوصله هناك كمان).':'البيانات هتظهر للعميل في حسابه على الموقع (حسابي ← الطلبات)، ولو رابط Telegram هتوصله هناك.'}</p>
+  <label class="field">اليوزر نيم</label><input class="inp" id="dUser" dir="ltr" autocomplete="off" maxlength="200" value="${esc(d.user||'')}">
+  <label class="field">الباسورد</label><input class="inp" id="dPass" dir="ltr" autocomplete="off" maxlength="200" value="${esc(d.pass||'')}">
+  <label class="field">ملاحظة / النتيجة (اختياري)</label><textarea class="inp" id="dNote" rows="2" maxlength="1000">${esc(d.note||'')}</textarea></div>
+  <div class="acts"><button class="b3d ok" id="dGo" onclick="deliverOrder('${o.k}')">📦 تسليم</button></div>
+  <button class="b3d block" style="opacity:.75" onclick="deliverOrder('${o.k}',true)">تسليم من غير بيانات</button>`);
+  setTimeout(()=>{const i=$('dUser');if(i&&!i.value&&matchMedia('(min-width:900px)').matches)i.focus();},250);}
+async function deliverOrder(k,noData){
+  const o=byKey[k];if(!o)return;
+  const body=noData?null:{user:$('dUser').value,pass:$('dPass').value,note:$('dNote').value};
+  if(!noData&&!body.user.trim()&&!body.pass.trim()&&!body.note.trim()){toast('اكتب اليوزر والباسورد، أو دوس "تسليم من غير بيانات"');return;}
+  const b=$('dGo');if(b){b.disabled=true;b.textContent='⏳ بيتسلّم…';}
+  try{
+    const r=await authFetch(ORDERS_URL+'/rest/v1/rpc/admin_deliver_order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p_order_id:o.id,p_delivery:body})});
+    const d=await r.json().catch(()=>null);
+    if(!r.ok)throw new Error(d&&/forbidden/.test(d.message||'')?'الحساب ده مش أدمن':d&&/invalid_state/.test(d.message||'')?'الطلب حالته اتغيرت، اعمل تحديث':(d&&d.message)||('خطأ '+r.status));
+    const raw=RAW.get(o.id);if(raw){raw.status='completed';raw.delivery=d;raw.updated_at=new Date().toISOString();}
+    buildOrders();render();const n=ORDERS.find(x=>x.id===o.id);
+    toast('📦 اتسلّم');waSheet(n,'completed');
+  }catch(e){toast('ما اتسلّمش: '+e.message);if(b){b.disabled=false;b.textContent='📦 تسليم';}}
+}
 function dlvEditor(o){const d=o.dlv||{};
   return `<div class="dlv"><div class="dlv-h">🔑 بيانات التفعيل للعميل${d.at?`<small>آخر حفظ ${ago(Date.parse(d.at))}</small>`:''}</div>
   <p class="dlv-hint">${o.guest?'العميل ضيف: مش هيشوفها في الموقع، وهتطلعلك في رسالة واتساب جاهزة بعد الحفظ.':'هتظهر للعميل في حسابه على الموقع (حسابي ← الطلبات) أول ما تحفظ.'}</p>
@@ -731,7 +755,7 @@ function bindSwipe(){
     el.addEventListener('touchmove',e=>{if(x0==null)return;const mx=e.touches[0].clientX-x0,my=e.touches[0].clientY-y0;if(lock==null)lock=Math.abs(mx)>Math.abs(my)+4?'x':Math.abs(my)>8?'y':null;if(lock!=='x')return;
       dx=mx;el.style.transform=`translateX(${dx}px) rotate(${dx/40}deg)`;el.style.opacity=String(1-Math.min(.5,Math.abs(dx)/400));},{passive:true});
     el.addEventListener('touchend',()=>{el.style.transition='';const o=byKey[el.dataset.k];
-      if(lock==='x'&&dx<-90&&NEXT[o.status]){el.style.transform='translateX(-120%)';setTimeout(()=>advance(o.k),180);}
+      if(lock==='x'&&dx<-90&&NEXT[o.status]){if(NEXT[o.status][0]==='completed'){el.style.transform='';el.style.opacity='';deliverSheet(o);}else{el.style.transform='translateX(-120%)';setTimeout(()=>advance(o.k),180);}}
       else if(lock==='x'&&dx>90&&o.status==='pending'){el.style.transform='';el.style.opacity='';askReject(o.k);}
       else{el.style.transform='';el.style.opacity='';}x0=null;});});
 }
@@ -743,7 +767,7 @@ function bindDrag(){
     c.addEventListener('dragleave',()=>c.classList.remove('drop'));
     c.addEventListener('drop',e=>{e.preventDefault();c.classList.remove('drop');const o=byKey[e.dataTransfer.getData('text/plain')];if(!o||o.status===c.dataset.st)return render();
       const nx=NEXT[o.status];if(!nx||nx[0]!==c.dataset.st){toast('الطلب بيتنقل للمرحلة اللي بعده بس ('+(nx?st(nx[0]).ar:'مفيش')+')');return render();}
-      moveTo(o,nx[0]);});});
+      nx[0]==='completed'?deliverSheet(o):moveTo(o,nx[0]);});});
 }
 
 /* ---------- misc ---------- */
