@@ -523,7 +523,7 @@ async function route(){
   if(!session){location.replace('../');return;}
   const {data:aal,error}=await sb.auth.mfa.getAuthenticatorAssuranceLevel();
   if(error||aal.currentLevel!=='aal2'){location.replace('../');return;}
-  show('vApp');loadAll();
+  show('vApp');loadAll().then(()=>{if(location.hash==='#offers'){history.replaceState(null,'',location.pathname);openOffersAdmin();}});
 }
 
 $('loginForm').addEventListener('submit',async e=>{

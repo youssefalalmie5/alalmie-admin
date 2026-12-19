@@ -63,6 +63,7 @@ html.nx-core,html.nx-orders{--nx-bg:#030308;--nx-neon:#22d3ee;--nx-brand:#a855f7
 .nx-core .tile.tools{--tc:#f59e0b;background:linear-gradient(160deg,rgba(245,158,11,.14),var(--card) 60%)}
 .nx-core .tile.orders{--tc:#3b82f6;background:linear-gradient(160deg,rgba(59,130,246,.16),var(--card) 60%)}
 .nx-core .tile.appearance{--tc:#a855f7;background:linear-gradient(160deg,rgba(168,85,247,.16),var(--card) 60%)}
+.nx-core .tile.cc{--tc:#22d3ee;grid-column:1/-1;min-height:160px;background:linear-gradient(160deg,rgba(34,211,238,.16),rgba(168,85,247,.12) 55%,var(--card))}
 .nx-core .tile.orders .em{animation-delay:-1.3s}.nx-core .tile.appearance .em{animation-delay:-2.6s}
 @media(hover:hover){.nx-core .tile:hover{transform:translateY(-6px) rotateX(8deg);box-shadow:0 1px 0 rgba(255,255,255,.1) inset,0 30px 50px -18px var(--tc)}}
 .nx-core .tile:active{transform:translateY(2px) scale(.97) rotateX(4deg)}

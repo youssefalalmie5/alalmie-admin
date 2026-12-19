@@ -54,6 +54,7 @@ ol.steps{padding-right:18px;color:var(--dim);font-size:13px;margin-top:8px}
 .tile span{font-size:12px;color:var(--dim)}
 .tile.tools{border-color:rgba(255,171,30,.4);background:linear-gradient(160deg,rgba(255,171,30,.12),var(--card) 60%)}
 .tile.orders{border-color:rgba(59,130,246,.45);background:linear-gradient(160deg,rgba(59,130,246,.14),var(--card) 60%)}
+.tile.cc{grid-column:1/-1;aspect-ratio:auto;min-height:150px;border-color:rgba(34,211,238,.45);background:linear-gradient(160deg,rgba(34,211,238,.14),rgba(168,85,247,.12) 50%,var(--card))}
 .tile.appearance{border-color:rgba(168,85,247,.4);background:linear-gradient(160deg,rgba(168,85,247,.12),var(--card) 60%)}
 .tile .lock{font-style:normal;font-size:12px;background:rgba(0,0,0,.45);border-radius:10px;padding:3px 10px;color:var(--dim)}
 .hub-note{margin-top:18px;text-align:center}
@@ -129,6 +130,7 @@ ol.steps{padding-right:18px;color:var(--dim);font-size:13px;margin-top:8px}
       <button class="icon-btn" title="خروج" onclick="signOutAll()">🚪</button>
     </div>
     <div class="tiles">
+      <a class="tile cc" href="cc/"><div class="em">⚡</div><b>مركز التحكم</b><span>الطلبات الجديدة وقبول الدفع وتنبيهات النهارده</span><i class="lock hidden" id="ccLock">🔒 يحتاج دخول الطلبات</i></a>
       <a class="tile tools" href="tools/"><div class="em">🛠️</div><b>الإدارة</b><span>الأدوات والأسعار والباقات واللوجوهات</span></a>
       <a class="tile orders" href="orders/" id="tileOrders"><div class="em">🧾</div><b>الطلبات</b><span>الطلبات والعملاء والاشتراكات</span><i class="lock hidden" id="ordersLock">🔒 يحتاج دخول</i></a>
       <a class="tile appearance" href="appearance/"><div class="em">🎨</div><b>الواجهة</b><span>الألوان والخلفية والشكل والمعاينة</span></a>
@@ -172,6 +174,7 @@ async function route(){
 function showHub(){
   const os=ordersSession();
   $('ordersLock').classList.toggle('hidden',!!os);
+  $('ccLock').classList.toggle('hidden',!!os);
   $('hubUser').textContent=(os&&os.username)||localStorage.getItem('alalmie_admin_user')||'';
   const fail=os?null:ordersFailInfo();
   $('ordersLock').textContent=os?'':'🔒 '+(fail?fail.reason:'يحتاج دخول');
