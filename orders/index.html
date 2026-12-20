@@ -461,11 +461,14 @@ function setFilter(k){orderFilter=k;listLimit=50;renderTab();}
 function showMore(){listLimit+=50;renderTab();}
 
 /* ── Orders ── */
+// UnlockTool account the customer gave with the order
+function accMeta(o){if(o.tool_account_type==='new')return '<div class="ord-meta">🆕 حساب أداة جديد</div>';
+  if(o.tool_account_type==='renew')return '<div class="ord-meta">🔄 تجديد: <span dir="ltr">'+esc(o.tool_account_username||'')+(o.tool_account_email?' / '+esc(o.tool_account_email):'')+'</span></div>';return '';}
 function renderOrders(root,q,match){
   const all=adminData.orders||[];const isProof=o=>o.status==='pending'&&!!o.proof_url;
   const counts={};ORDER_FILTERS.forEach(([k])=>{counts[k]=k==='all'?all.length:k==='proof'?all.filter(isProof).length:all.filter(o=>o.status===k).length;});
   const custMap={};(adminData.customers||[]).forEach(c=>{custMap[c.user_id]=c.username;});
-  const list=all.filter(o=>(orderFilter==='all'||(orderFilter==='proof'?isProof(o):o.status===orderFilter))&&match([o.order_id,o.customer_id,custMap[o.customer_id],o.tool,o.sender,o.status]));
+  const list=all.filter(o=>(orderFilter==='all'||(orderFilter==='proof'?isProof(o):o.status===orderFilter))&&match([o.order_id,o.customer_id,custMap[o.customer_id],o.tool,o.sender,o.status,o.tool_account_username,o.tool_account_email]));
   const chips=ORDER_FILTERS.map(([k,l])=>'<button class="chip'+(orderFilter===k?' on':'')+'" onclick="setFilter(\''+k+'\')">'+l+'<small>'+counts[k]+'</small></button>').join('');
   const rows=list.slice(0,listLimit).map(o=>{
     const st=o.status,custName=custMap[o.customer_id]||'';
@@ -478,6 +481,7 @@ function renderOrders(root,q,match){
       +(custName?'<div class="ord-meta">👤 '+esc(custName)+'</div>':'')
       +'<div class="ord-meta">#'+esc(String(o.order_id).toUpperCase())+' · '+money(o.price)+' · '+esc(o.payment_method||'')+'</div>'
       +'<div class="ord-meta" dir="ltr">'+esc(o.sender||'')+' · '+fmtDate(o.created_at)+'</div>'
+      +accMeta(o)
       +(o.transfer_ref?'<div class="ord-meta" dir="ltr">Ref: '+esc(o.transfer_ref)+(dupRef?'<span class="ord-dup">مكرر</span>':'')+'</div>':'')
       +(dupProof?'<div class="ord-meta"><span class="ord-dup">صورة إثبات مكررة</span></div>':'')
       +'<div class="ord-meta">'+proof+'</div>'
