@@ -108,6 +108,8 @@ body::after{left:-50%;right:-50%;bottom:-10%;height:50vh;background-image:linear
 .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
 .tag{font-size:11.5px;padding:3px 9px;border-radius:9px;background:var(--surf2);border:1px solid var(--line);color:var(--dim);white-space:nowrap}
 .tag.w{color:#fbbf24;border-color:rgba(245,158,11,.4);background:rgba(245,158,11,.1)}
+.dup-ic{font-size:15px;filter:drop-shadow(0 0 6px rgba(251,191,36,.7))}
+.kv.dup-kv b,.kv.dup-kv span{color:#fbbf24}
 .tag.p{color:#60a5fa;border-color:rgba(59,130,246,.4);background:rgba(59,130,246,.1)}
 .tag.pr{color:#c084fc;border-color:rgba(168,85,247,.4);background:rgba(168,85,247,.1)}
 .tag.ok{color:#4ade80;border-color:rgba(34,197,94,.4);background:rgba(34,197,94,.1)}
@@ -353,6 +355,21 @@ function buildOrders(){
       pay:r.payment_method||'',sender:r.sender||'',status:r.status,at:Date.parse(r.created_at),up:Date.parse(r.updated_at||r.created_at),
       proof:r.proof_url||'',cust:c?c.username:'ضيف',guest:!c,phone:waNum(c&&c.whatsapp)||waNum(phoneSender),dlv:r.delivery&&typeof r.delivery==='object'?r.delivery:null,acc:r.tool_account_type?{type:r.tool_account_type,user:r.tool_account_username||'',email:r.tool_account_email||''}:null,_new:newIds.has(r.order_id)};
     byKey[k]=o;return o;});
+  markDups(ORDERS);
+}
+// possible duplicate: same tool + same "sent from" within one hour of another live order (cancelled/refunded ones don't count)
+const DUP_MS=60*60*1000;
+function senderKey(v){const t=String(v||'').trim().toLowerCase(),d=t.replace(/\D/g,'');return d.length>=10&&d.length>=t.replace(/[\s+\-()]/g,'').length-1?d.slice(-10):t;}
+function markDups(list){
+  const live=list.filter(o=>o.status!=='cancelled'&&o.status!=='refunded'&&o.sender);
+  list.forEach(o=>{o.dup=null;});
+  for(let i=0;i<live.length;i++)for(let j=i+1;j<live.length;j++){
+    const a=live[i],b=live[j];
+    if(Math.abs(a.at-b.at)>DUP_MS)continue;
+    if(String(a.tool||'').trim().toLowerCase()!==String(b.tool||'').trim().toLowerCase())continue;
+    if(senderKey(a.sender)!==senderKey(b.sender))continue;
+    if(!a.dup)a.dup=b.id;if(!b.dup)b.dup=a.id;
+  }
 }
 let newIds=new Set();
 function mergeRows(rows){rows.forEach(r=>{RAW.set(r.order_id,r);const u=r.updated_at||r.created_at;if(!maxUp||Date.parse(u)>Date.parse(maxUp))maxUp=u;});}
@@ -468,9 +485,9 @@ function card(o,queue){
   const s=st(o.status),nx=NEXT[o.status];
   const proofTag=o.status==='pending'?(o.proof?'<span class="tag w">📎 إثبات مرفوع</span>':'<span class="tag">بدون إثبات</span>'):'';
   return `<div class="oc glass${o._new?' new':''}" data-k="${o.k}" draggable="true">
-    <div class="r1" onclick="openOrder('${o.k}')">${logo(o)}<div class="nm"><b>${esc(o.tool)}</b><small>${esc(o.plan)} · ${esc(o.cust)}</small></div>
+    <div class="r1" onclick="openOrder('${o.k}')">${logo(o)}<div class="nm"><b>${o.dup?'<span class="dup-ic" title="ممكن يكون مكرر">⚠️</span> ':''}${esc(o.tool)}</b><small>${esc(o.plan)} · ${esc(o.cust)}</small></div>
       <div class="amt"><b>${money(o)}</b><small>${ago(o.at)}</small></div></div>
-    <div class="meta"><span class="tag ${s.t}">${s.ar}</span>${proofTag}<span class="tag">💳 ${esc(o.pay)}</span>${o.dlv?'<span class="tag ok">🔑 البيانات اتبعتت</span>':''}<span class="tag" dir="ltr">#${esc(o.id)}</span></div>
+    <div class="meta"><span class="tag ${s.t}">${s.ar}</span>${proofTag}<span class="tag">💳 ${esc(o.pay)}</span>${o.dlv?'<span class="tag ok">🔑 البيانات اتبعتت</span>':''}${o.dup?`<span class="tag w">⚠️ ممكن يكون مكرر مع <span dir="ltr">#${esc(o.dup)}</span></span>`:''}<span class="tag" dir="ltr">#${esc(o.id)}</span></div>
     ${o.proof&&(queue||o.status==='pending')?`<div class="proof"><div class="thumb" onclick="viewProof('${o.k}')"><img src="${esc(o.proof)}" alt="" loading="lazy"></div><div style="font-size:12px;color:var(--dim)">المحوّل منه: <b dir="ltr" style="color:var(--text)">${esc(o.sender)}</b></div></div>`:''}
     ${nx?`<div class="acts"><button class="b3d ${o.status==='pending'?'ok':'main'}" onclick="advance('${o.k}')">${nx[1]}</button>${o.status==='pending'?`<button class="b3d bad" onclick="askReject('${o.k}')">رفض</button>`:''}</div>`:''}
   </div>`;
@@ -530,7 +547,7 @@ function accKv(o){const a=o.acc;if(!a)return '';
   return '<div class="kv"><span>حساب الأداة</span><b>🔄 تجديد</b></div>'+(a.user?'<div class="kv"><span>يوزر الأداة</span><b dir="ltr">'+esc(a.user)+'</b></div>':'')+(a.email?'<div class="kv"><span>إيميل الأداة</span><b dir="ltr">'+esc(a.email)+'</b></div>':'');}
 function openOrder(k){const o=byKey[k];if(!o)return;const s=st(o.status),nx=NEXT[o.status];
   layer(`<div style="display:flex;gap:10px;align-items:center;margin-bottom:8px">${logo(o)}<div style="flex:1;min-width:0"><h3 style="margin:0">${esc(o.tool)}</h3><span class="tag ${s.t}">${s.ar}</span></div><b style="color:var(--neon);font-size:18px;white-space:nowrap">${money(o)}</b></div>
-  <div class="kv"><span>رقم الطلب</span><b dir="ltr">${esc(o.id)}</b></div><div class="kv"><span>الباقة</span><b>${esc(o.plan)}</b></div>
+  <div class="kv"><span>رقم الطلب</span><b dir="ltr">${esc(o.id)}</b></div>${o.dup?`<div class="kv dup-kv"><span>⚠️ ممكن يكون مكرر</span><b>نفس الأداة ونفس المحوّل منه خلال ساعة: <span dir="ltr">#${esc(o.dup)}</span></b></div>`:''}<div class="kv"><span>الباقة</span><b>${esc(o.plan)}</b></div>
   ${o.usd!=null?`<div class="kv"><span>سعرها بالدولار (الكتالوج)</span><b>$${esc(o.usd)}</b></div>`:''}
   <div class="kv"><span>العميل</span><b>${esc(o.cust)}${o.phone?` · <span dir="ltr">+${esc(o.phone)}</span>`:''}</b></div><div class="kv"><span>طريقة الدفع</span><b>${esc(o.pay)}</b></div>
   <div class="kv"><span>المحوّل منه</span><b dir="ltr">${esc(o.sender)}</b></div>${accKv(o)}
