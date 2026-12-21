@@ -356,7 +356,7 @@ function buildOrders(){
     const phoneSender=/^\+?[\d\s-]{10,16}$/.test(String(r.sender||'').trim())?r.sender:'';
     const k=kOf[r.order_id]||(kOf[r.order_id]='k'+(kSeq++));
     const o={k,id:r.order_id,tool:r.tool,t,plan:r.plan||r.duration||'',usd:plan&&plan.usd!=null?plan.usd:null,price:Number(r.price)||0,
-      pay:r.payment_method||'',sender:r.sender||'',status:r.status,at:Date.parse(r.created_at),up:Date.parse(r.updated_at||r.created_at),
+      pay:r.payment_method||'',sender:r.sender||'',bal:Number(r.balance_used)||0,cid:r.customer_id||null,status:r.status,at:Date.parse(r.created_at),up:Date.parse(r.updated_at||r.created_at),
       proof:r.proof_url||'',cust:c?c.username:'ضيف',guest:!c,phone:waNum(c&&c.whatsapp)||waNum(phoneSender),dlv:r.delivery&&typeof r.delivery==='object'?r.delivery:null,acc:r.tool_account_type?{type:r.tool_account_type,user:r.tool_account_username||'',email:r.tool_account_email||''}:null,_new:newIds.has(r.order_id)};
     byKey[k]=o;return o;});
   markDups(ORDERS);
@@ -364,6 +364,7 @@ function buildOrders(){
 // possible duplicate: same tool + same "sent from" within one hour of another live order (cancelled/refunded ones don't count)
 const DUP_MS=60*60*1000;
 function senderKey(v){const t=String(v||'').trim().toLowerCase(),d=t.replace(/\D/g,'');return d.length>=10&&d.length>=t.replace(/[\s+\-()]/g,'').length-1?d.slice(-10):t;}
+function dupKey(o){return o.sender==='رصيد الحساب'?'bal:'+(o.cid||o.cust):senderKey(o.sender);}
 function markDups(list){
   const live=list.filter(o=>o.status!=='cancelled'&&o.status!=='refunded'&&o.sender);
   list.forEach(o=>{o.dup=null;});
@@ -371,7 +372,7 @@ function markDups(list){
     const a=live[i],b=live[j];
     if(Math.abs(a.at-b.at)>DUP_MS)continue;
     if(String(a.tool||'').trim().toLowerCase()!==String(b.tool||'').trim().toLowerCase())continue;
-    if(senderKey(a.sender)!==senderKey(b.sender))continue;
+    if(dupKey(a)!==dupKey(b))continue;
     if(!a.dup)a.dup=b.id;if(!b.dup)b.dup=a.id;
   }
 }
@@ -380,7 +381,7 @@ function mergeRows(rows){rows.forEach(r=>{RAW.set(r.order_id,r);const u=r.update
 async function fetchAllOrders(){
   const [rows,custs]=await Promise.all([
     restGet('orders?select=*&order=created_at.desc&limit=500'),
-    restGet('customer_profiles?select=user_id,username,whatsapp,email')
+    restGet('customer_profiles?select=user_id,username,whatsapp,email,balance')
   ]);
   return {rows,custs};
 }
@@ -388,7 +389,7 @@ async function pollOrders(){
   const rows=await restGet('orders?select=*&updated_at=gte.'+encodeURIComponent(maxUp)+'&order=updated_at.asc&limit=200');
   const fresh=rows.filter(r=>!RAW.has(r.order_id));
   const changed=rows.some(r=>{const o=RAW.get(r.order_id);return !o||o.status!==r.status||o.updated_at!==r.updated_at||JSON.stringify(o.delivery||null)!==JSON.stringify(r.delivery||null);});
-  if(rows.some(r=>r.customer_id&&!CUSTS.some(c=>c.user_id===r.customer_id)))CUSTS=await restGet('customer_profiles?select=user_id,username,whatsapp,email');
+  if(rows.some(r=>r.customer_id&&!CUSTS.some(c=>c.user_id===r.customer_id)))CUSTS=await restGet('customer_profiles?select=user_id,username,whatsapp,email,balance');
   mergeRows(rows);
   if(fresh.length){newIds=new Set(fresh.map(r=>r.order_id));setTimeout(()=>{newIds=new Set();},1800);}
   if(changed||fresh.length)buildOrders();
@@ -485,13 +486,15 @@ function feed(){
 }
 
 /* ---------- order card ---------- */
+// paid (partly) from the customer's balance
+function balTag(o){if(!(o.bal>0))return '';const rest=Math.max(0,o.price-o.bal);return `<span class="tag ok">💰 من الرصيد ${fmt(o.bal)}${rest>0?' · الباقي '+fmt(rest):''} ج.م</span>`;}
 function card(o,queue){
   const s=st(o.status),nx=NEXT[o.status];
   const proofTag=o.status==='pending'?(o.proof?'<span class="tag w">📎 إثبات مرفوع</span>':'<span class="tag">بدون إثبات</span>'):'';
   return `<div class="oc glass${o._new?' new':''}" data-k="${o.k}" draggable="true">
     <div class="r1" onclick="openOrder('${o.k}')">${logo(o)}<div class="nm"><b>${o.dup?'<span class="dup-ic" title="ممكن يكون مكرر">⚠️</span> ':''}${esc(o.tool)}</b><small>${esc(o.plan)} · ${esc(o.cust)}</small></div>
       <div class="amt"><b>${money(o)}</b><small>${ago(o.at)}</small></div></div>
-    <div class="meta"><span class="tag ${s.t}">${s.ar}</span>${proofTag}<span class="tag">💳 ${esc(o.pay)}</span>${o.dlv?'<span class="tag ok">🔑 البيانات اتبعتت</span>':''}${o.dup?`<span class="tag w">⚠️ ممكن يكون مكرر مع <span dir="ltr">#${esc(o.dup)}</span></span>`:''}<span class="tag" dir="ltr">#${esc(o.id)}</span></div>
+    <div class="meta"><span class="tag ${s.t}">${s.ar}</span>${proofTag}<span class="tag">💳 ${esc(o.pay)}</span>${balTag(o)}${o.dlv?'<span class="tag ok">🔑 البيانات اتبعتت</span>':''}${o.dup?`<span class="tag w">⚠️ ممكن يكون مكرر مع <span dir="ltr">#${esc(o.dup)}</span></span>`:''}<span class="tag" dir="ltr">#${esc(o.id)}</span></div>
     ${o.proof&&(queue||o.status==='pending')?`<div class="proof"><div class="thumb" onclick="viewProof('${o.k}')"><img src="${esc(o.proof)}" alt="" loading="lazy"></div><div style="font-size:12px;color:var(--dim)">المحوّل منه: <b dir="ltr" style="color:var(--text)">${esc(o.sender)}</b></div></div>`:''}
     ${nx?`<div class="acts"><button class="b3d ${o.status==='pending'?'ok':'main'}" onclick="advance('${o.k}')">${nx[1]}</button>${o.status==='pending'?`<button class="b3d bad" onclick="askReject('${o.k}')">رفض</button>`:''}</div>`:''}
   </div>`;
@@ -524,9 +527,9 @@ async function moveTo(o,to){
   if(from==='pending'&&to==='paid')waSheet(o,'paid');else if(to==='completed')waSheet(o,'completed');else{closeLayer();toast('✓ '+st(to).ar);}
 }
 function askReject(k,label){const o=byKey[k];const to=o.status==='paid'?'refunded':'cancelled';
-  layer(`<h3>${to==='refunded'?'↩️ استرداد الطلب؟':'✖️ رفض الطلب؟'}</h3><p style="color:var(--dim);font-size:13.5px">${esc(o.tool)} · ${esc(o.plan)} · ${money(o)}<br>العميل: ${esc(o.cust)} · <span dir="ltr">#${esc(o.id)}</span></p>
+  layer(`<h3>${to==='refunded'?'↩️ استرداد الطلب؟':'✖️ رفض الطلب؟'}</h3><p style="color:var(--dim);font-size:13.5px">${esc(o.tool)} · ${esc(o.plan)} · ${money(o)}<br>العميل: ${esc(o.cust)} · <span dir="ltr">#${esc(o.id)}</span>${o.bal>0?`<br><b style="color:var(--ok,#22c55e)">💰 هيرجع ${fmt(o.bal)} ج.م لرصيد العميل تلقائي.</b>`:''}</p>
   <div class="acts"><button class="b3d bad" onclick="confirmReject('${k}','${to}')">${to==='refunded'?'أيوه، استرداد':'أيوه، ارفض'}</button><button class="b3d" onclick="closeLayer()">لا</button></div>`);}
-async function confirmReject(k,to){const o=byKey[k];try{await setStatus(o,to);}catch(e){toast('ما اتحفظش: '+e.message);return;}closeLayer();render();toast(to==='refunded'?'↩️ الطلب اتعلّم مسترد':'✖️ الطلب اترفض');}
+async function confirmReject(k,to){const o=byKey[k];try{await setStatus(o,to);}catch(e){toast('ما اتحفظش: '+e.message);return;}closeLayer();if(o.bal>0)reloadCusts();render();toast((to==='refunded'?'↩️ الطلب اتعلّم مسترد':'✖️ الطلب اترفض')+(o.bal>0?' — ورجع '+fmt(o.bal)+' ج.م للرصيد':''));}
 function dlvLines(o){const d=o.dlv;if(!d)return '';
   return '\n🔑 بيانات التفعيل:'+(d.user?'\nاليوزر: '+d.user:'')+(d.pass?'\nالباسورد: '+d.pass:'')+(d.note?'\n'+d.note:'');}
 function waText(o,kind){
@@ -553,7 +556,7 @@ function openOrder(k){const o=byKey[k];if(!o)return;const s=st(o.status),nx=NEXT
   layer(`<div style="display:flex;gap:10px;align-items:center;margin-bottom:8px">${logo(o)}<div style="flex:1;min-width:0"><h3 style="margin:0">${esc(o.tool)}</h3><span class="tag ${s.t}">${s.ar}</span></div><b style="color:var(--neon);font-size:18px;white-space:nowrap">${money(o)}</b></div>
   <div class="kv"><span>رقم الطلب</span><b dir="ltr">${esc(o.id)}</b></div>${o.dup?`<div class="kv dup-kv"><span>⚠️ ممكن يكون مكرر</span><b>نفس الأداة ونفس المحوّل منه خلال ساعة: <span dir="ltr">#${esc(o.dup)}</span></b></div>`:''}<div class="kv"><span>الباقة</span><b>${esc(o.plan)}</b></div>
   ${o.usd!=null?`<div class="kv"><span>سعرها بالدولار (الكتالوج)</span><b>$${esc(o.usd)}</b></div>`:''}
-  <div class="kv"><span>العميل</span><b>${esc(o.cust)}${o.phone?` · <span dir="ltr">+${esc(o.phone)}</span>`:''}</b></div><div class="kv"><span>طريقة الدفع</span><b>${esc(o.pay)}</b></div>
+  <div class="kv"><span>العميل</span><b>${esc(o.cust)}${o.phone?` · <span dir="ltr">+${esc(o.phone)}</span>`:''}</b></div><div class="kv"><span>طريقة الدفع</span><b>${esc(o.pay)}</b></div>${o.bal>0?`<div class="kv"><span>💰 من رصيد العميل</span><b>${fmt(o.bal)} ج.م${o.price-o.bal>0?' · الباقي بتحويل '+fmt(o.price-o.bal)+' ج.م':' (الطلب كله)'}</b></div>`:''}
   <div class="kv"><span>المحوّل منه</span><b dir="ltr">${esc(o.sender)}</b></div>${accKv(o)}
   <div class="kv"><span>اتعمل</span><b>${fdate(o.at)}</b></div>${o.up-o.at>3e4?`<div class="kv"><span>آخر تغيير</span><b>${fdate(o.up)}</b></div>`:''}
   ${o.proof?`<a href="${esc(o.proof)}" target="_blank" rel="noopener"><img class="bigproof" src="${esc(o.proof)}" alt="إثبات الدفع"></a>`:'<p style="color:var(--dim);margin:10px 0">بدون صورة إثبات</p>'}
@@ -766,10 +769,49 @@ async function setMnt(on){
   }catch(e){toast('ما اتغيرش: '+e.message);if(b){b.disabled=false;b.textContent=on?'⏸️ إيقاف الموقع للتحديث':'▶️ رجّع الموقع';}}
 }
 
+/* ---------- customer balances (admin_adjust_balance: admin only, never below zero, every change in the ledger) ---------- */
+async function reloadCusts(){try{CUSTS=await restGet('customer_profiles?select=user_id,username,whatsapp,email,balance');buildOrders();}catch(e){}}
+function balCard(){
+  const w=CUSTS.filter(c=>Number(c.balance)>0),tot=w.reduce((a,c)=>a+Number(c.balance),0);
+  return `<div class="pushcard glass bal-card"><div class="pc-h">💰 أرصدة العملاء</div><small>${w.length?w.length+' عميل معاه رصيد · الإجمالي '+fmt(tot)+' ج.م':'مفيش عميل معاه رصيد دلوقتي.'} العميل يقدر يدفع من رصيده وهو بيطلب من الموقع.</small><button class="b3d main" onclick="balSheet()">💰 إضافة / خصم رصيد</button></div>`;
+}
+function balSheet(q){
+  q=String(q||'').trim().toLowerCase();
+  const L=CUSTS.filter(c=>!q||[c.username,c.whatsapp,c.email].some(v=>String(v||'').toLowerCase().includes(q)))
+    .sort((a,b)=>(Number(b.balance)||0)-(Number(a.balance)||0)||String(a.username).localeCompare(String(b.username))).slice(0,40);
+  layer(`<h3>💰 أرصدة العملاء</h3><input class="inp" id="balQ" placeholder="دوّر باسم العميل أو رقمه أو إيميله" value="${esc(q)}" oninput="balFilter(this.value)" autocomplete="off">
+  <div class="sres" id="balList">${balRows(L)}</div>`);
+  const i=$('balQ');if(i&&q){i.focus();i.setSelectionRange(i.value.length,i.value.length);}
+}
+function balRows(L){return L.map(c=>`<div class="it" onclick="balAdjust('${esc(c.user_id)}')"><div class="lgt" style="background:var(--grad)">${esc((c.username||'?')[0].toUpperCase())}</div><div style="flex:1;min-width:0"><b>${esc(c.username||'—')}</b><small>${c.whatsapp?'<span dir="ltr">'+esc(c.whatsapp)+'</span>':esc(c.email||'')}</small></div><b style="white-space:nowrap;color:${Number(c.balance)>0?'#22c55e':'var(--dim)'}">${fmt(Number(c.balance)||0)} ج.م</b></div>`).join('')||'<div class="empty">مفيش عملاء بالاسم ده</div>';}
+function balFilter(v){const q=String(v||'').trim().toLowerCase();const L=CUSTS.filter(c=>!q||[c.username,c.whatsapp,c.email].some(x=>String(x||'').toLowerCase().includes(q))).sort((a,b)=>(Number(b.balance)||0)-(Number(a.balance)||0)).slice(0,40);const el=$('balList');if(el)el.innerHTML=balRows(L);}
+function balAdjust(uid){const c=CUSTS.find(x=>x.user_id===uid);if(!c)return;
+  layer(`<h3>💰 رصيد ${esc(c.username||'')}</h3><p style="color:var(--dim);font-size:13px;margin:0 0 10px">الرصيد دلوقتي: <b style="color:#22c55e;font-size:16px">${fmt(Number(c.balance)||0)} ج.م</b></p>
+  <label style="font-size:12.5px;color:var(--dim)">المبلغ (ج.م)</label><input class="inp" id="balAmt" type="number" inputmode="decimal" min="1" max="100000" step="1" placeholder="مثلاً 500">
+  <div class="acts" style="margin:6px 0 8px">${[100,200,500,1000].map(v=>`<button class="b3d sm" onclick="$('balAmt').value=${v}">${v}</button>`).join('')}</div>
+  <label style="font-size:12.5px;color:var(--dim)">ملاحظة (بتظهر للعميل في حسابه)</label><input class="inp" id="balNote" maxlength="200" placeholder="مثلاً: شحن رصيد فودافون كاش">
+  <div class="acts"><button class="b3d ok" id="balAdd" onclick="balSave('${esc(uid)}',1)">➕ إضافة للرصيد</button><button class="b3d bad" id="balSub" onclick="balSave('${esc(uid)}',-1)">➖ خصم من الرصيد</button></div>
+  <button class="b3d block" onclick="balSheet()">← رجوع للقائمة</button>`);
+  setTimeout(()=>{const i=$('balAmt');if(i)i.focus();},80);
+}
+async function balSave(uid,sign){const c=CUSTS.find(x=>x.user_id===uid);const amt=Math.round(Number(($('balAmt')||{}).value)*100)/100,note=String(($('balNote')||{}).value||'').trim();
+  if(!(amt>0)||amt>100000)return toast('اكتب مبلغ صحيح (من 1 لـ 100,000)');
+  if(!confirm((sign>0?'إضافة ':'خصم ')+fmt(amt)+' ج.م '+(sign>0?'لرصيد ':'من رصيد ')+(c&&c.username||'العميل')+'؟'))return;
+  ['balAdd','balSub'].forEach(id=>{const b=$(id);if(b)b.disabled=true;});
+  try{
+    const r=await authFetch(ORDERS_URL+'/rest/v1/rpc/admin_adjust_balance',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p_customer:uid,p_amount:sign*amt,p_note:note||(sign>0?'إضافة رصيد':'خصم رصيد')})});
+    const d=await r.json().catch(()=>null);const m=String(d&&d.message||'');
+    if(!r.ok)throw new Error(/balance_insufficient/.test(m)?'الرصيد مش مكفي للخصم ده':/forbidden/.test(m)?'الحساب ده مش أدمن':/customer_not_found/.test(m)?'العميل مش موجود':(m||'خطأ '+r.status));
+    if(c)c.balance=d&&d.balance!=null?d.balance:(Number(c.balance)||0)+sign*amt;
+    toast((sign>0?'➕ اتضاف ':'➖ اتخصم ')+fmt(amt)+' ج.م — الرصيد دلوقتي '+fmt(Number(c&&c.balance)||0)+' ج.م');
+    balAdjust(uid);render();
+  }catch(e){toast('ما اتحفظش: '+e.message);['balAdd','balSub'].forEach(id=>{const b=$(id);if(b)b.disabled=false;});}
+}
+
 /* ---------- more ---------- */
 function more(){
   const L=(href,ic,t,s)=>`<a class="glass" href="${href}"><i>${ic}</i><div><b>${t}</b><small>${s}</small></div></a>`;
-  return `<div class="h2">☰ المزيد</div>${mntCard()}<div class="pushcard glass" data-push="full"></div><div class="pushcard glass" data-tg></div><div class="links">
+  return `<div class="h2">☰ المزيد</div>${mntCard()}${balCard()}<div class="pushcard glass" data-push="full"></div><div class="pushcard glass" data-tg></div><div class="links">
     ${L('../tools/','🛠️','الأدوات والأسعار','الباقات واللوجوهات والترتيب')}
     ${L('../tools/#offers','🏷️','العروض','العروض الشغالة ومواعيد انتهائها')}
     ${L('../orders/','👥','العملاء والاشتراكات والسجل','لوحة الطلبات الكاملة القديمة (الأرصدة، الأكواد، الاشتراكات)')}
@@ -790,7 +832,7 @@ function openSearch(){const q=$('q').value.trim().toLowerCase();if(!q){closeLaye
       return it(toolLogo(t),t.name,(m!=null?'من '+fmt(m)+' ج.م · ':'')+ps.length+' باقة'+(t.active===false?' · متوقفة':''),"location.href='../tools/'");}).join(''):''}
     ${ol.length?'<h4>الطلبات</h4>'+ol.map(o=>it(logo(o),o.id+' · '+o.tool,st(o.status).ar+' · '+esc(o.cust)+' · '+money(o),`openOrder('${o.k}')`)).join(''):''}
     ${cl.length?'<h4>العملاء</h4>'+cl.map(c=>{const n=ORDERS.filter(o=>o.cust===c.username&&!o.guest).length;
-      return it('<div class="lgt" style="background:var(--grad)">'+esc((c.username||'?')[0].toUpperCase())+'</div>',c.username,(c.whatsapp?'<span dir="ltr">'+esc(c.whatsapp)+'</span> · ':'')+n+' طلب',`$('q').value=${JSON.stringify(c.username).replace(/"/g,'&quot;')};openSearch()`);}).join(''):''}
+      return it('<div class="lgt" style="background:var(--grad)">'+esc((c.username||'?')[0].toUpperCase())+'</div>',c.username,(c.whatsapp?'<span dir="ltr">'+esc(c.whatsapp)+'</span> · ':'')+n+' طلب · 💰 '+fmt(Number(c.balance)||0)+' ج.م',`balAdjust('${esc(c.user_id)}')`);}).join(''):''}
     ${!tl.length&&!ol.length&&!cl.length?'<div class="empty">مفيش نتايج</div>':''}</div>`);}
 
 /* ---------- swipe (mobile) + drag (desktop) ---------- */
