@@ -112,6 +112,11 @@ body::after{left:-50%;right:-50%;bottom:-10%;height:50vh;background-image:linear
 .kv.dup-kv b,.kv.dup-kv span{color:#fbbf24}
 .tag.p{color:#60a5fa;border-color:rgba(59,130,246,.4);background:rgba(59,130,246,.1)}
 .tag.pr{color:#c084fc;border-color:rgba(168,85,247,.4);background:rgba(168,85,247,.1)}
+.pay-it{padding:10px 12px;border-radius:14px;background:var(--surf2);border:1px solid var(--line);margin:8px 0;display:grid;gap:6px}
+.pay-top{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.pay-top b{color:#4ade80;font-size:16px}.pay-top span{font-size:13px}.pay-top small{color:var(--dim);margin-inline-start:auto}
+.pay-raw{font-size:12px;color:var(--dim);line-height:1.6;white-space:pre-wrap;word-break:break-word;background:rgba(0,0,0,.18);border-radius:10px;padding:7px 9px}
+.pay-h{margin:14px 0 4px;font-size:14px}.pay-more summary{cursor:pointer;color:var(--dim);font-size:13px;margin:10px 0 4px}
+.pay-dev{grid-template-columns:1fr auto;align-items:center}.pay-dev small{grid-column:1;color:var(--dim)}.pay-dev button{grid-row:1/3;grid-column:2}
 .tag.ok{color:#4ade80;border-color:rgba(34,197,94,.4);background:rgba(34,197,94,.1)}
 .tag.bad{color:#f87171;border-color:rgba(239,68,68,.4);background:rgba(239,68,68,.1)}
 .proof{display:flex;gap:10px;align-items:center;margin-top:10px}
@@ -360,6 +365,7 @@ function buildOrders(){
       proof:r.proof_url||'',cust:c?c.username:'ضيف',guest:!c,phone:waNum(c&&c.whatsapp)||waNum(phoneSender),dlv:r.delivery&&typeof r.delivery==='object'?r.delivery:null,acc:r.tool_account_type?{type:r.tool_account_type,user:r.tool_account_username||'',email:r.tool_account_email||''}:null,_new:newIds.has(r.order_id)};
     byKey[k]=o;return o;});
   markDups(ORDERS);
+  matchPays();
 }
 // possible duplicate: same tool + same "sent from" within one hour of another live order (cancelled/refunded ones don't count)
 const DUP_MS=60*60*1000;
@@ -397,7 +403,7 @@ async function pollOrders(){
   return changed||fresh.length>0;
 }
 async function refresh(manual){
-  if(busy)return;busy=true;loadMnt();const b=$('refBtn');if(manual){b.disabled=true;b.textContent='⏳';}
+  if(busy)return;busy=true;loadMnt();loadPays();const b=$('refBtn');if(manual){b.disabled=true;b.textContent='⏳';}
   try{
     let changed;
     if(manual){const d=await fetchAllOrders();RAW=new Map();maxUp='';CUSTS=d.custs;mergeRows(d.rows);buildOrders();changed=true;}
@@ -448,7 +454,7 @@ function render(){
 /* ---------- today ---------- */
 function liveOffers(){const now=Date.now();return OFFERS.filter(o=>(!o.expires_at||Date.parse(o.expires_at)>now)&&PLANS.some(p=>p.id===o.plan_id));}
 function today(){
-  const pend=ORDERS.filter(o=>o.status==='pending'),proof=pend.filter(o=>o.proof);
+  const pend=ORDERS.filter(o=>o.status==='pending'),proof=pend.filter(o=>o.proof||o.pm);
   const todayO=ORDERS.filter(o=>isToday(o.at)&&!['cancelled','refunded'].includes(o.status));
   const sales=ORDERS.filter(o=>isToday(o.at)&&['paid','processing','completed'].includes(o.status)).reduce((s,o)=>s+o.price,0);
   const queue=[...proof,...ORDERS.filter(o=>o.status==='paid')].sort((a,b)=>a.at-b.at);
@@ -494,9 +500,9 @@ function card(o,queue){
   return `<div class="oc glass${o._new?' new':''}" data-k="${o.k}" draggable="true">
     <div class="r1" onclick="openOrder('${o.k}')">${logo(o)}<div class="nm"><b>${o.dup?'<span class="dup-ic" title="ممكن يكون مكرر">⚠️</span> ':''}${esc(o.tool)}</b><small>${esc(o.plan)} · ${esc(o.cust)}</small></div>
       <div class="amt"><b>${money(o)}</b><small>${ago(o.at)}</small></div></div>
-    <div class="meta"><span class="tag ${s.t}">${s.ar}</span>${proofTag}<span class="tag">💳 ${esc(o.pay)}</span>${balTag(o)}${o.dlv?'<span class="tag ok">🔑 البيانات اتبعتت</span>':''}${o.dup?`<span class="tag w">⚠️ ممكن يكون مكرر مع <span dir="ltr">#${esc(o.dup)}</span></span>`:''}<span class="tag" dir="ltr">#${esc(o.id)}</span></div>
+    <div class="meta"><span class="tag ${s.t}">${s.ar}</span>${proofTag}<span class="tag">💳 ${esc(o.pay)}</span>${balTag(o)}${payTag(o)}${o.dlv?'<span class="tag ok">🔑 البيانات اتبعتت</span>':''}${o.dup?`<span class="tag w">⚠️ ممكن يكون مكرر مع <span dir="ltr">#${esc(o.dup)}</span></span>`:''}<span class="tag" dir="ltr">#${esc(o.id)}</span></div>
     ${o.proof&&(queue||o.status==='pending')?`<div class="proof"><div class="thumb" onclick="viewProof('${o.k}')"><img src="${esc(o.proof)}" alt="" loading="lazy"></div><div style="font-size:12px;color:var(--dim)">المحوّل منه: <b dir="ltr" style="color:var(--text)">${esc(o.sender)}</b></div></div>`:''}
-    ${nx?`<div class="acts"><button class="b3d ${o.status==='pending'?'ok':'main'}" onclick="advance('${o.k}')">${nx[1]}</button>${o.status==='pending'?`<button class="b3d bad" onclick="askReject('${o.k}')">رفض</button>`:''}</div>`:''}
+    ${nx?`<div class="acts">${o.pm?`<button class="b3d ok" onclick="event.stopPropagation();confirmPay('${o.k}')">✅ تأكيد الدفع</button>`:`<button class="b3d ${o.status==='pending'?'ok':'main'}" onclick="advance('${o.k}')">${nx[1]}</button>`}${o.status==='pending'?`<button class="b3d bad" onclick="askReject('${o.k}')">رفض</button>`:''}</div>`:''}
   </div>`;
 }
 
@@ -557,11 +563,11 @@ function openOrder(k){const o=byKey[k];if(!o)return;const s=st(o.status),nx=NEXT
   <div class="kv"><span>رقم الطلب</span><b dir="ltr">${esc(o.id)}</b></div>${o.dup?`<div class="kv dup-kv"><span>⚠️ ممكن يكون مكرر</span><b>نفس الأداة ونفس المحوّل منه خلال ساعة: <span dir="ltr">#${esc(o.dup)}</span></b></div>`:''}<div class="kv"><span>الباقة</span><b>${esc(o.plan)}</b></div>
   ${o.usd!=null?`<div class="kv"><span>سعرها بالدولار (الكتالوج)</span><b>$${esc(o.usd)}</b></div>`:''}
   <div class="kv"><span>العميل</span><b>${esc(o.cust)}${o.phone?` · <span dir="ltr">+${esc(o.phone)}</span>`:''}</b></div><div class="kv"><span>طريقة الدفع</span><b>${esc(o.pay)}</b></div>${o.bal>0?`<div class="kv"><span>💰 من رصيد العميل</span><b>${fmt(o.bal)} ج.م${o.price-o.bal>0?' · الباقي بتحويل '+fmt(o.price-o.bal)+' ج.م':' (الطلب كله)'}</b></div>`:''}
-  <div class="kv"><span>المحوّل منه</span><b dir="ltr">${esc(o.sender)}</b></div>${accKv(o)}
+  <div class="kv"><span>المحوّل منه</span><b dir="ltr">${esc(o.sender)}</b></div>${accKv(o)}${o.pm?payKv(o):''}
   <div class="kv"><span>اتعمل</span><b>${fdate(o.at)}</b></div>${o.up-o.at>3e4?`<div class="kv"><span>آخر تغيير</span><b>${fdate(o.up)}</b></div>`:''}
   ${o.proof?`<a href="${esc(o.proof)}" target="_blank" rel="noopener"><img class="bigproof" src="${esc(o.proof)}" alt="إثبات الدفع"></a>`:'<p style="color:var(--dim);margin:10px 0">بدون صورة إثبات</p>'}
   ${o.status==='completed'?dlvEditor(o):''}
-  ${nx?`<div class="acts"><button class="b3d ${o.status==='pending'?'ok':'main'}" onclick="advance('${o.k}')">${nx[1]}</button>${['pending','paid'].includes(o.status)?`<button class="b3d bad" onclick="askReject('${o.k}')">${o.status==='paid'?'استرداد':'رفض'}</button>`:''}</div>`:''}
+  ${nx?`<div class="acts">${o.pm?`<button class="b3d ok" onclick="confirmPay('${o.k}')">✅ تأكيد الدفع</button>`:`<button class="b3d ${o.status==='pending'?'ok':'main'}" onclick="advance('${o.k}')">${nx[1]}</button>`}${['pending','paid'].includes(o.status)?`<button class="b3d bad" onclick="askReject('${o.k}')">${o.status==='paid'?'استرداد':'رفض'}</button>`:''}</div>`:''}
   ${o.status==='completed'?`<div class="acts"><button class="b3d" onclick="waSheet(byKey['${o.k}'],'completed')">📲 رسالة التسليم</button></div>`:''}
   <button class="b3d block" onclick="closeLayer()">قفل</button>`);}
 // "تم التسليم": write the tool's username / password, then one tap saves them and marks the order delivered
@@ -769,6 +775,102 @@ async function setMnt(on){
   }catch(e){toast('ما اتغيرش: '+e.message);if(b){b.disabled=false;b.textContent=on?'⏸️ إيقاف الموقع للتحديث':'▶️ رجّع الموقع';}}
 }
 
+/* ---------- transfers read on the owner's phone (payment-inbox) -> one tap confirms the order ---------- */
+let PAYS=[],PDEVS=[],PAYS_OK=false;
+const PAY_MATCH_BEFORE=6*3600e3,PAY_MATCH_AFTER=48*3600e3;   // transfer up to 6 h before the order, or up to 2 days after
+async function loadPays(){
+  try{
+    const since=new Date(Date.now()-7*86400e3).toISOString();
+    const [r1,r2]=await Promise.all([
+      authFetch(ORDERS_URL+'/rest/v1/payment_inbox?select=id,wallet,kind,source,raw,amount,sender,ref,received_at,status,order_id&received_at=gte.'+encodeURIComponent(since)+'&order=received_at.desc&limit=200'),
+      authFetch(ORDERS_URL+'/rest/v1/payment_devices?select=id,name,created_at,last_seen_at,revoked_at&order=created_at.desc')]);
+    if(!r1.ok||!r2.ok)return;
+    const a=await r1.json(),b=await r2.json();
+    const sig=JSON.stringify(a.map(x=>x.id+x.status))+b.length;
+    const changed=!PAYS_OK||sig!==loadPays._sig;loadPays._sig=sig;
+    PAYS=a;PDEVS=b;PAYS_OK=true;
+    if(changed){const before=new Set(ORDERS.filter(o=>o.pm).map(o=>o.pm.pay.id));matchPays();
+      const fresh=loadPays._init?ORDERS.filter(o=>o.pm&&!before.has(o.pm.pay.id)):[];loadPays._init=true;
+      if(fresh.length){beep();if(navigator.vibrate)navigator.vibrate(120);toast('💸 وصل تحويل لطلب #'+fresh[0].id+' — دوس "تأكيد الدفع"');}
+      if(!sheetOpen)render();}
+  }catch(e){}
+}
+const digits10=v=>String(v||'').replace(/\D/g,'').slice(-10);
+function payWalletOf(pay){return /instapay|انستا|إنستا/i.test(pay)?'instapay':/vodafone|فودافون|cash/i.test(pay)?'vodafone_cash':'';}
+// sender seen in the message vs "sent from" typed with the order: phone digits, InstaPay address, or a name word
+function senderMatch(p,o){
+  const a=String(p.sender||'').toLowerCase().trim(),b=String(o.sender||'').toLowerCase().trim();if(!a||!b)return false;
+  const da=digits10(a),db=digits10(b);if(da.length===10&&db.length===10)return da===db;
+  const ua=a.split('@')[0],ub=b.split('@')[0];if(ua&&ua===ub)return true;
+  const wa=a.split(/[\s@._-]+/).filter(w=>w.length>=3),wb=b.split(/[\s@._-]+/).filter(w=>w.length>=3);
+  return wa.some(w=>wb.includes(w));
+}
+// each new incoming transfer is offered to at most one pending order: same amount still to pay, close in time;
+// a matching sender ranks first and is marked "strong"
+function matchPays(){
+  ORDERS.forEach(o=>{o.pm=null;});
+  const pays=PAYS.filter(p=>p.status==='new'&&p.kind==='in'&&Number(p.amount)>0);
+  const pend=ORDERS.filter(o=>o.status==='pending'&&o.price>0);
+  const pairs=[];
+  pays.forEach(p=>{const at=Date.parse(p.received_at),amt=Number(p.amount);
+    pend.forEach(o=>{const due=Math.max(0,o.price-(o.bal||0));if(Math.abs(due-amt)>0.5)return;
+      if(at<o.at-PAY_MATCH_BEFORE||at>o.at+PAY_MATCH_AFTER)return;
+      const sm=senderMatch(p,o),wm=payWalletOf(o.pay)&&payWalletOf(o.pay)===p.wallet;
+      pairs.push({p,o,sm,score:(sm?10:0)+(wm?2:0)-Math.abs(at-o.at)/36e5/100});});});
+  pairs.sort((x,y)=>y.score-x.score);
+  const usedP=new Set(),usedO=new Set();
+  pairs.forEach(x=>{if(usedP.has(x.p.id)||usedO.has(x.o.k))return;usedP.add(x.p.id);usedO.add(x.o.k);x.o.pm={pay:x.p,strong:x.sm};});
+}
+function payTag(o){if(!o.pm)return '';return o.pm.strong?`<span class="tag ok">💸 التحويل وصل · من نفس الرقم</span>`:`<span class="tag w">💸 وصل تحويل بنفس المبلغ · راجع المحوّل منه</span>`;}
+function payKv(o){const p=o.pm.pay;return `<div class="kv pay-kv"><span>💸 التحويل اللي وصل</span><b>${fmt(p.amount)} ج.م${p.sender?' من <span dir="ltr">'+esc(p.sender)+'</span>':''} · ${ago(Date.parse(p.received_at))}${o.pm.strong?'':' <span style="color:#fbbf24">(المحوّل منه مختلف أو مش واضح)</span>'}</b></div><div class="pay-raw">${esc(p.raw)}</div>`;}
+async function payRpc(fn,args){
+  const r=await authFetch(ORDERS_URL+'/rest/v1/rpc/'+fn,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(args)});
+  const d=await r.json().catch(()=>null),m=String(d&&d.message||'');
+  if(!r.ok)throw new Error(/payment_handled/.test(m)?'التحويل ده اتأكد أو اتشال قبل كده':/order_not_pending/.test(m)?'الطلب مبقاش مستني دفع':/order_not_found/.test(m)?'الطلب مش موجود':/forbidden/.test(m)?'الحساب ده مش أدمن':(m||'خطأ '+r.status));
+  return d;
+}
+// one tap: order -> paid; the customer gets "تم تأكيد الدفع" on Telegram automatically, and the WhatsApp text is ready
+async function confirmPay(k,payId){const o=byKey[k];if(!o)return;const pay=payId?PAYS.find(p=>p.id===payId):(o.pm&&o.pm.pay);if(!pay)return;
+  try{await payRpc('admin_confirm_payment',{p_inbox:pay.id,p_order:o.id});}catch(e){toast('ما اتأكدش: '+e.message);loadPays();return;}
+  pay.status='confirmed';pay.order_id=o.id;o.status='paid';o.up=Date.now();matchPays();render();waSheet(o,'paid');
+}
+async function setPayStatus(id,st){try{await payRpc('admin_set_payment_status',{p_inbox:id,p_status:st});}catch(e){toast(e.message);return;}
+  const p=PAYS.find(x=>x.id===id);if(p)p.status=st;matchPays();render();paySheet();toast(st==='ignored'?'اتشال من القائمة':'رجع للقائمة');}
+function payCard(){
+  const live=PDEVS.filter(d=>!d.revoked_at),newIn=PAYS.filter(p=>p.status==='new'&&p.kind==='in'),matched=ORDERS.filter(o=>o.pm).length;
+  const seen=live.reduce((m,d)=>Math.max(m,d.last_seen_at?Date.parse(d.last_seen_at):0),0);
+  return `<div class="pushcard glass pay-card"><div class="pc-h">💸 التحويلات الواصلة</div><small>${live.length?'📱 '+live.length+' موبايل مربوط'+(seen?' · آخر اتصال'+' '+ago(seen):''):'مفيش موبايل مربوط لسه — اربط تطبيق قراءة التحويلات.'}${newIn.length?' · '+newIn.length+' تحويل جديد'+(matched?' ('+matched+' متطابق مع طلبات)':''):''}</small><button class="b3d main" onclick="paySheet()">💸 التحويلات والموبايلات</button></div>`;
+}
+function payRow(p){const o=p.order_id?ORDERS.find(x=>x.id===p.order_id):ORDERS.find(x=>x.pm&&x.pm.pay.id===p.id);
+  const w=p.wallet==='vodafone_cash'?'فودافون كاش':p.wallet==='instapay'?'إنستاباي':'غير معروف';
+  const act=p.status==='new'?(o?`<button class="b3d sm ok" onclick="confirmPay('${o.k}','${p.id}')">✅ تأكيد طلب #${esc(o.id)}</button>`:`<button class="b3d sm" onclick="payPick('${p.id}')">🔗 اربطه بطلب</button>`)+`<button class="b3d sm" onclick="setPayStatus('${p.id}','ignored')">مش طلب</button>`
+    :p.status==='ignored'?`<button class="b3d sm" onclick="setPayStatus('${p.id}','new')">رجّعه</button>`:'';
+  return `<div class="pay-it"><div class="pay-top"><b>${p.amount!=null?fmt(p.amount)+' ج.م':'—'}</b><span>${w}${p.sender?' · <span dir="ltr">'+esc(p.sender)+'</span>':''}</span><small>${ago(Date.parse(p.received_at))}</small></div>
+    ${p.status==='confirmed'?`<div class="tag ok" style="display:inline-block">✅ اتأكد لطلب <span dir="ltr">#${esc(p.order_id||'')}</span></div>`:''}<div class="pay-raw">${esc(p.raw)}</div>${act?`<div class="acts">${act}</div>`:''}</div>`;}
+function paySheet(){
+  const inc=PAYS.filter(p=>p.kind==='in'),newIn=inc.filter(p=>p.status==='new'),done=inc.filter(p=>p.status!=='new').slice(0,10),other=PAYS.filter(p=>p.kind!=='in').slice(0,10);
+  layer(`<h3>💸 التحويلات الواصلة</h3>
+  <h4 class="pay-h">جديدة (${newIn.length})</h4>${newIn.map(payRow).join('')||'<div class="empty">مفيش تحويلات جديدة</div>'}
+  ${done.length?`<details class="pay-more"><summary>اتأكدت أو اتشالت (${done.length})</summary>${done.map(payRow).join('')}</details>`:''}
+  ${other.length?`<details class="pay-more"><summary>رسايل تانية من المحافظ (${other.length}) — مش تحويل وارد أو ما اتفهمتش</summary>${other.map(p=>`<div class="pay-it"><small>${ago(Date.parse(p.received_at))} · ${esc(p.source||'')}</small><div class="pay-raw">${esc(p.raw)}</div></div>`).join('')}</details>`:''}
+  <h4 class="pay-h">📱 الموبايلات المربوطة</h4>${PDEVS.filter(d=>!d.revoked_at).map(d=>`<div class="pay-it pay-dev"><b>${esc(d.name)}</b><small>${d.last_seen_at?'آخر اتصال '+ago(Date.parse(d.last_seen_at)):'لسه ما اتصلش'}</small><button class="b3d sm bad" onclick="payRevoke('${d.id}')">فك الربط</button></div>`).join('')||'<div class="empty">مفيش موبايل مربوط</div>'}
+  <button class="b3d main block" onclick="payNewDevice()">➕ ربط موبايل جديد</button><button class="b3d block" onclick="closeLayer()">قفل</button>`);
+}
+// pick a pending order for a transfer that matched nothing automatically
+function payPick(id){const p=PAYS.find(x=>x.id===id);if(!p)return;const amt=Number(p.amount)||0;
+  const L=ORDERS.filter(o=>o.status==='pending').sort((a,b)=>Math.abs(Math.max(0,a.price-(a.bal||0))-amt)-Math.abs(Math.max(0,b.price-(b.bal||0))-amt)||b.at-a.at).slice(0,15);
+  layer(`<h3>🔗 التحويل ده لأنهي طلب؟</h3><p style="color:var(--dim);font-size:13px">${fmt(amt)} ج.م${p.sender?' من <span dir="ltr">'+esc(p.sender)+'</span>':''}</p><div class="sres">${L.map(o=>`<div class="it" onclick="if(confirm('تأكيد دفع طلب #${esc(o.id)}؟'))confirmPay('${o.k}','${p.id}')">${logo(o)}<div><b>${esc(o.tool)} · ${money(o)}</b><small>${esc(o.cust)} · <span dir="ltr">${esc(o.sender)}</span> · ${ago(o.at)}</small></div></div>`).join('')||'<div class="empty">مفيش طلبات مستنية دفع</div>'}</div><button class="b3d block" onclick="paySheet()">← رجوع</button>`);}
+async function payNewDevice(){const name=prompt('اسم الموبايل (عشان تعرفه بعدين):','موبايلي');if(name===null)return;
+  let d;try{d=await payRpc('admin_create_payment_device',{p_name:name});}catch(e){toast(e.message);return;}
+  loadPays();const link='alalmiepay://pair?key='+d.key;
+  layer(`<h3>📱 مفتاح الموبايل الجديد</h3><p style="color:var(--dim);font-size:13px">المفتاح ده بيظهر مرة واحدة بس. لو التطبيق متسطب على نفس الموبايل دوس "افتح التطبيق واربطه"، أو انسخ المفتاح وحطه في التطبيق.</p>
+  <div class="wamsg" id="pkey" dir="ltr" style="word-break:break-all">${esc(d.key)}</div>
+  <div class="acts"><a class="b3d ok" style="text-decoration:none" href="${esc(link)}">📲 افتح التطبيق واربطه</a><button class="b3d" onclick="navigator.clipboard.writeText($('pkey').textContent).then(()=>toast('اتنسخ ✓'),()=>toast('علّم عليه وانسخه'))">📋 نسخ المفتاح</button></div>
+  <button class="b3d block" onclick="paySheet()">خلصت</button>`);}
+async function payRevoke(id){if(!confirm('فك ربط الموبايل ده؟ مش هيقدر يبعت تحويلات تاني لحد ما تربطه بمفتاح جديد.'))return;
+  try{await payRpc('admin_revoke_payment_device',{p_id:id});}catch(e){toast(e.message);return;}
+  const d=PDEVS.find(x=>x.id===id);if(d)d.revoked_at=new Date().toISOString();render();paySheet();toast('اتفك الربط');}
+
 /* ---------- customer balances (admin_adjust_balance: admin only, never below zero, every change in the ledger) ---------- */
 async function reloadCusts(){try{CUSTS=await restGet('customer_profiles?select=user_id,username,whatsapp,email,balance');buildOrders();}catch(e){}}
 function balCard(){
@@ -811,7 +913,7 @@ async function balSave(uid,sign){const c=CUSTS.find(x=>x.user_id===uid);const am
 /* ---------- more ---------- */
 function more(){
   const L=(href,ic,t,s)=>`<a class="glass" href="${href}"><i>${ic}</i><div><b>${t}</b><small>${s}</small></div></a>`;
-  return `<div class="h2">☰ المزيد</div>${mntCard()}${balCard()}<div class="pushcard glass" data-push="full"></div><div class="pushcard glass" data-tg></div><div class="links">
+  return `<div class="h2">☰ المزيد</div>${mntCard()}${payCard()}${balCard()}<div class="pushcard glass" data-push="full"></div><div class="pushcard glass" data-tg></div><div class="links">
     ${L('../tools/','🛠️','الأدوات والأسعار','الباقات واللوجوهات والترتيب')}
     ${L('../tools/#offers','🏷️','العروض','العروض الشغالة ومواعيد انتهائها')}
     ${L('../orders/','👥','العملاء والاشتراكات والسجل','لوحة الطلبات الكاملة القديمة (الأرصدة، الأكواد، الاشتراكات)')}
@@ -883,7 +985,7 @@ async function boot(){
   await catP;buildOrders();
   history.replaceState({v:'today'},'');
   $('vBoot').classList.add('hidden');$('vApp').classList.remove('hidden');render();
-  loadMnt();
+  loadMnt();loadPays();
 }
 catalogSb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT')location.replace('../');});
 boot();
