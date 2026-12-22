@@ -114,6 +114,7 @@ body::after{left:-50%;right:-50%;bottom:-10%;height:50vh;background-image:linear
 .tag.pr{color:#c084fc;border-color:rgba(168,85,247,.4);background:rgba(168,85,247,.1)}
 .pay-it{padding:10px 12px;border-radius:14px;background:var(--surf2);border:1px solid var(--line);margin:8px 0;display:grid;gap:6px}
 .pay-top{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.pay-top b{color:#4ade80;font-size:16px}.pay-top span{font-size:13px}.pay-top small{color:var(--dim);margin-inline-start:auto}
+.pay-twin{font-size:11.5px;color:var(--dim);margin-top:6px}
 .pay-raw{font-size:12px;color:var(--dim);line-height:1.6;white-space:pre-wrap;word-break:break-word;background:rgba(0,0,0,.18);border-radius:10px;padding:7px 9px}
 .pay-h{margin:14px 0 4px;font-size:14px}.pay-more summary{cursor:pointer;color:var(--dim);font-size:13px;margin:10px 0 4px}
 .pay-dev{grid-template-columns:1fr auto;align-items:center}.pay-dev small{grid-column:1;color:var(--dim)}.pay-dev button{grid-row:1/3;grid-column:2}
@@ -799,17 +800,36 @@ const digits10=v=>String(v||'').replace(/\D/g,'').slice(-10);
 function payWalletOf(pay){return /instapay|انستا|إنستا/i.test(pay)?'instapay':/vodafone|فودافون|cash/i.test(pay)?'vodafone_cash':'';}
 // sender seen in the message vs "sent from" typed with the order: phone digits, InstaPay address, or a name word
 function senderMatch(p,o){
+  if(p.twin&&senderMatch1(p.twin,o))return true;return senderMatch1(p,o);}
+function senderMatch1(p,o){
   const a=String(p.sender||'').toLowerCase().trim(),b=String(o.sender||'').toLowerCase().trim();if(!a||!b)return false;
   const da=digits10(a),db=digits10(b);if(da.length===10&&db.length===10)return da===db;
   const ua=a.split('@')[0],ub=b.split('@')[0];if(ua&&ua===ub)return true;
   const wa=a.split(/[\s@._-]+/).filter(w=>w.length>=3),wb=b.split(/[\s@._-]+/).filter(w=>w.length>=3);
   return wa.some(w=>wb.includes(w));
 }
+// One InstaPay transfer often arrives twice: the InstaPay app notification and the bank's SMS ("تحويل لحظي").
+// Pair one app notification with one SMS of the same amount within 5 minutes (nearest first) and treat them as one
+// transfer: the one with a reference number is kept, the other hangs off it (p.dupOf) and is never offered on its own.
+const PAY_TWIN_MS=5*60e3;
+const payIsApp=p=>/^[a-z][\w]*(\.[\w]+){1,}$/i.test(String(p.source||''));
+function pairTwins(){
+  PAYS.forEach(p=>{p.twin=null;p.dupOf=null;});
+  const inc=PAYS.filter(p=>p.kind==='in'&&Number(p.amount)>0&&p.wallet!=='vodafone_cash');
+  const apps=inc.filter(payIsApp),sms=inc.filter(p=>!payIsApp(p)),c=[];
+  apps.forEach(a=>sms.forEach(b=>{const dt=Math.abs(Date.parse(a.received_at)-Date.parse(b.received_at));
+    if(dt<=PAY_TWIN_MS&&Math.abs(Number(a.amount)-Number(b.amount))<0.01)c.push({a,b,dt});}));
+  c.sort((x,y)=>x.dt-y.dt);
+  c.forEach(({a,b})=>{if(a.twin||b.twin)return;
+    // the one already handled, else the one with a reference number, else the earlier, stays first
+    const keep=a.status!=='new'?a:b.status!=='new'?b:b.ref&&!a.ref?b:a.ref&&!b.ref?a:(Date.parse(a.received_at)<=Date.parse(b.received_at)?a:b),drop=keep===a?b:a;
+    keep.twin=drop;drop.twin=keep;drop.dupOf=keep;});
+}
 // each new incoming transfer is offered to at most one pending order: same amount still to pay, close in time;
 // a matching sender ranks first and is marked "strong"
 function matchPays(){
-  ORDERS.forEach(o=>{o.pm=null;});
-  const pays=PAYS.filter(p=>p.status==='new'&&p.kind==='in'&&Number(p.amount)>0);
+  ORDERS.forEach(o=>{o.pm=null;});pairTwins();
+  const pays=PAYS.filter(p=>p.status==='new'&&p.kind==='in'&&Number(p.amount)>0&&!p.dupOf);
   const pend=ORDERS.filter(o=>o.status==='pending'&&o.price>0);
   const pairs=[];
   pays.forEach(p=>{const at=Date.parse(p.received_at),amt=Number(p.amount);
@@ -822,7 +842,10 @@ function matchPays(){
   pairs.forEach(x=>{if(usedP.has(x.p.id)||usedO.has(x.o.k))return;usedP.add(x.p.id);usedO.add(x.o.k);x.o.pm={pay:x.p,strong:x.sm};});
 }
 function payTag(o){if(!o.pm)return '';return o.pm.strong?`<span class="tag ok">💸 التحويل وصل · من نفس الرقم</span>`:`<span class="tag w">💸 وصل تحويل بنفس المبلغ · راجع المحوّل منه</span>`;}
-function payKv(o){const p=o.pm.pay;return `<div class="kv pay-kv"><span>💸 التحويل اللي وصل</span><b>${fmt(p.amount)} ج.م${p.sender?' من <span dir="ltr">'+esc(p.sender)+'</span>':''} · ${ago(Date.parse(p.received_at))}${o.pm.strong?'':' <span style="color:#fbbf24">(المحوّل منه مختلف أو مش واضح)</span>'}</b></div><div class="pay-raw">${esc(p.raw)}</div>`;}
+function payKv(o){const p=o.pm.pay;return `<div class="kv pay-kv"><span>💸 التحويل اللي وصل</span><b>${fmt(p.amount)} ج.م${p.sender?' من <span dir="ltr">'+esc(p.sender)+'</span>':''} · ${ago(Date.parse(p.received_at))}${o.pm.strong?'':' <span style="color:#fbbf24">(المحوّل منه مختلف أو مش واضح)</span>'}</b></div><div class="pay-raw">${esc(p.raw)}</div>${twinRaw(p)}`;}
+function twinRaw(p){return p.twin?`<div class="pay-twin">نفس التحويل وصل كمان من ${payIsApp(p.twin)?'تطبيق إنستاباي':'رسالة البنك'}:</div><div class="pay-raw">${esc(p.twin.raw)}</div>`:'';}
+// the twin follows the transfer it belongs to, so it can never be offered to another order later
+function twinFollow(p,st){if(p&&p.twin&&p.twin.status==='new'){const t=p.twin;t.status=st;payRpc('admin_set_payment_status',{p_inbox:t.id,p_status:'ignored'}).catch(()=>{});}}
 async function payRpc(fn,args){
   const r=await authFetch(ORDERS_URL+'/rest/v1/rpc/'+fn,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(args)});
   const d=await r.json().catch(()=>null),m=String(d&&d.message||'');
@@ -832,12 +855,13 @@ async function payRpc(fn,args){
 // one tap: order -> paid; the customer gets "تم تأكيد الدفع" on Telegram automatically, and the WhatsApp text is ready
 async function confirmPay(k,payId){const o=byKey[k];if(!o)return;const pay=payId?PAYS.find(p=>p.id===payId):(o.pm&&o.pm.pay);if(!pay)return;
   try{await payRpc('admin_confirm_payment',{p_inbox:pay.id,p_order:o.id});}catch(e){toast('ما اتأكدش: '+e.message);loadPays();return;}
-  pay.status='confirmed';pay.order_id=o.id;o.status='paid';o.up=Date.now();matchPays();render();waSheet(o,'paid');
+  twinFollow(pay,'ignored');pay.status='confirmed';pay.order_id=o.id;o.status='paid';o.up=Date.now();matchPays();render();waSheet(o,'paid');
 }
 async function setPayStatus(id,st){try{await payRpc('admin_set_payment_status',{p_inbox:id,p_status:st});}catch(e){toast(e.message);return;}
-  const p=PAYS.find(x=>x.id===id);if(p)p.status=st;matchPays();render();paySheet();toast(st==='ignored'?'اتشال من القائمة':'رجع للقائمة');}
+  const p=PAYS.find(x=>x.id===id);if(p){p.status=st;if(st==='ignored')twinFollow(p,'ignored');
+    else if(p.twin&&p.twin.status==='ignored'){p.twin.status='new';payRpc('admin_set_payment_status',{p_inbox:p.twin.id,p_status:'new'}).catch(()=>{});}}matchPays();render();paySheet();toast(st==='ignored'?'اتشال من القائمة':'رجع للقائمة');}
 function payCard(){
-  const live=PDEVS.filter(d=>!d.revoked_at),newIn=PAYS.filter(p=>p.status==='new'&&p.kind==='in'),matched=ORDERS.filter(o=>o.pm).length;
+  const live=PDEVS.filter(d=>!d.revoked_at),newIn=PAYS.filter(p=>p.status==='new'&&p.kind==='in'&&!p.dupOf),matched=ORDERS.filter(o=>o.pm).length;
   const seen=live.reduce((m,d)=>Math.max(m,d.last_seen_at?Date.parse(d.last_seen_at):0),0);
   return `<div class="pushcard glass pay-card"><div class="pc-h">💸 التحويلات الواصلة</div><small>${live.length?'📱 '+live.length+' موبايل مربوط'+(seen?' · آخر اتصال'+' '+ago(seen):''):'مفيش موبايل مربوط لسه — اربط تطبيق قراءة التحويلات.'}${newIn.length?' · '+newIn.length+' تحويل جديد'+(matched?' ('+matched+' متطابق مع طلبات)':''):''}</small><button class="b3d main" onclick="paySheet()">💸 التحويلات والموبايلات</button></div>`;
 }
@@ -846,9 +870,9 @@ function payRow(p){const o=p.order_id?ORDERS.find(x=>x.id===p.order_id):ORDERS.f
   const act=p.status==='new'?(o?`<button class="b3d sm ok" onclick="confirmPay('${o.k}','${p.id}')">✅ تأكيد طلب #${esc(o.id)}</button>`:`<button class="b3d sm" onclick="payPick('${p.id}')">🔗 اربطه بطلب</button>`)+`<button class="b3d sm" onclick="setPayStatus('${p.id}','ignored')">مش طلب</button>`
     :p.status==='ignored'?`<button class="b3d sm" onclick="setPayStatus('${p.id}','new')">رجّعه</button>`:'';
   return `<div class="pay-it"><div class="pay-top"><b>${p.amount!=null?fmt(p.amount)+' ج.م':'—'}</b><span>${w}${p.sender?' · <span dir="ltr">'+esc(p.sender)+'</span>':''}</span><small>${ago(Date.parse(p.received_at))}</small></div>
-    ${p.status==='confirmed'?`<div class="tag ok" style="display:inline-block">✅ اتأكد لطلب <span dir="ltr">#${esc(p.order_id||'')}</span></div>`:''}<div class="pay-raw">${esc(p.raw)}</div>${act?`<div class="acts">${act}</div>`:''}</div>`;}
+    ${p.status==='confirmed'?`<div class="tag ok" style="display:inline-block">✅ اتأكد لطلب <span dir="ltr">#${esc(p.order_id||'')}</span></div>`:''}<div class="pay-raw">${esc(p.raw)}</div>${twinRaw(p)}${act?`<div class="acts">${act}</div>`:''}</div>`;}
 function paySheet(){
-  const inc=PAYS.filter(p=>p.kind==='in'),newIn=inc.filter(p=>p.status==='new'),done=inc.filter(p=>p.status!=='new').slice(0,10),other=PAYS.filter(p=>p.kind!=='in').slice(0,10);
+  const inc=PAYS.filter(p=>p.kind==='in'&&!p.dupOf),newIn=inc.filter(p=>p.status==='new'),done=inc.filter(p=>p.status!=='new').slice(0,10),other=PAYS.filter(p=>p.kind!=='in').slice(0,10);
   layer(`<h3>💸 التحويلات الواصلة</h3>
   <h4 class="pay-h">جديدة (${newIn.length})</h4>${newIn.map(payRow).join('')||'<div class="empty">مفيش تحويلات جديدة</div>'}
   ${done.length?`<details class="pay-more"><summary>اتأكدت أو اتشالت (${done.length})</summary>${done.map(payRow).join('')}</details>`:''}
