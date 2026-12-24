@@ -22,7 +22,7 @@ option,optgroup{background:var(--s1);color:var(--tx)}
 button{background:none;border:0;cursor:pointer;text-align:inherit}
 svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 :focus-visible{outline:2px solid var(--acc-s);outline-offset:2px;border-radius:8px}
-.app{display:grid;grid-template-columns:1fr;min-height:100vh}
+.app{display:grid;grid-template-columns:minmax(0,1fr);min-height:100vh}
 nav.rail{position:fixed;inset:auto 0 0 0;z-index:20;background:var(--s1);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
 nav.rail .brand,nav.rail .foot{display:none}
 nav.rail button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 0;border-radius:12px;color:var(--dim);font-size:12px;font-weight:600;position:relative}
@@ -89,6 +89,9 @@ a{color:inherit;text-decoration:none}
 .ov.on{display:flex}
 .sheet{background:var(--s1);border:1px solid var(--line);border-radius:22px 22px 0 0;width:100%;max-width:520px;max-height:92vh;overflow:auto;padding:18px 16px calc(18px + env(safe-area-inset-bottom));box-shadow:var(--sh);animation:up .2s ease-out}
 @keyframes up{from{transform:translateY(24px);opacity:.4}}
+/* small phones: the four tabs fit without sliding; small controls get a finger-sized touch area */
+@media(max-width:420px){.seg button{padding:0 6px}}
+.sw::before,.lnk::before{content:'';position:absolute;inset:-8px -5px}.lnk{position:relative}
 @media(prefers-reduced-motion:reduce){.sheet{animation:none}.sw,.sw::after{transition:none}}
 .sheet h3{font-size:18px;font-weight:800;margin-bottom:2px}
 .steps{display:flex;margin:16px 0}
@@ -106,7 +109,7 @@ a{color:inherit;text-decoration:none}
 textarea,.inp{width:100%;border-radius:12px;border:1px solid var(--line);background:var(--s2);padding:10px 12px}
 .toast{position:fixed;z-index:60;bottom:96px;left:50%;transform:translate(-50%,20px);opacity:0;pointer-events:none;background:var(--tx);color:var(--bg);font-weight:700;padding:10px 18px;border-radius:12px;transition:.2s;max-width:90vw;text-align:center}
 .toast.on{opacity:1;transform:translate(-50%,0)}
-.mt{margin-top:12px}.sec.first{margin-top:0}.lead{margin:0 2px 12px}.ltr{direction:ltr;text-align:right}.dn{color:var(--bad);font-weight:700}
+.mt{margin-top:12px}.sec.first{margin-top:0}.two>:not(:first-child){margin-top:20px}.lead{margin:0 2px 12px}.ltr{direction:ltr;text-align:right}.dn{color:var(--bad);font-weight:700}
 .sheet{position:relative}.sheet h3{padding-inline-end:44px}
 .x{position:absolute;top:12px;inset-inline-end:12px;width:40px;height:40px;border-radius:12px;background:var(--s2);font-size:22px;line-height:1;text-align:center;color:var(--dim)}
 .note{background:var(--wn-bg);color:var(--wn);border-radius:12px;padding:10px 12px;font-size:14px;font-weight:600;margin:10px 0}.note.bad{background:var(--bad-bg);color:var(--bad)}
@@ -131,13 +134,14 @@ textarea,.inp{width:100%;border-radius:12px;border:1px solid var(--line);backgro
 .boot{min-height:80vh;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center}.boot img{border-radius:18px}
 .rate .m{flex:1;min-width:150px}.rate .m small{display:block}
 @media(min-width:900px){
- .app{grid-template-columns:216px 1fr}
+ .app{grid-template-columns:216px minmax(0,1fr)}
  nav.rail{position:sticky;inset:auto;top:0;height:100vh;border-top:0;border-inline-end:1px solid var(--line);display:flex;flex-direction:column;gap:4px;padding:18px 12px}
  nav.rail .brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:17px;padding:0 8px 16px}.brand img{width:34px;height:34px;border-radius:10px}
  nav.rail button{flex-direction:row;gap:12px;padding:11px 12px;font-size:15px}
  nav.rail .foot{display:block;margin-top:auto;padding:0 8px}
  .cnt{position:static;margin-inline-start:auto}
  main{padding:22px 28px 40px}
+ .two>:not(:first-child){margin-top:0}
  .two{display:grid;grid-template-columns:1.5fr 1fr;gap:20px;align-items:start}
  .ov{align-items:center}.sheet{border-radius:22px}
  .toast{bottom:32px}
