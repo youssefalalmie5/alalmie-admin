@@ -462,7 +462,7 @@ ol.steps{padding-right:18px;color:var(--dim);font-size:13px;margin-top:8px}
     <button class="btn main" onclick="openDiscountEditor(null)">+ كود جديد</button>
   </div></div>
   <div class="wrap">
-    <div id="discountsList"></div>
+    <div id="dcOld"></div><div id="discountsList"></div>
   </div>
 </div>
 
@@ -700,6 +700,11 @@ function isDirty(){
   return edPlans.some(p=>{const o=orig.find(x=>x.id===p.id);return o&&['duration_ar','duration_en','short_ar','short_en','note_ar','note_en','usd_unit','active'].some(k=>(o[k]??'')!==(p[k]??''))||o&&(num(o.price)!==num(p.price)||num(o.usd)!==num(p.usd));});
 }
 function num(v){return v===''||v==null?null:Number(v);}
+// numbers typed with Arabic digits ("٥٠") or separators work like normal ones
+function latin(v){return String(v??'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/٫/g,'.').replace(/[٬,\s]/g,'');}
+// the date box works in this device's time; the database keeps UTC. Without this, every save moved the end 2-3 hours earlier.
+function toLocalInput(iso){if(!iso)return '';const d=new Date(iso);return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,16);}
+const isPast=iso=>!!iso&&new Date(iso)<=new Date();
 function activeHint(){$('edActiveHint').textContent=$('edActive').checked?'العميل شايفها':'مقفولة — مش هتظهر للعميل';}
 function renderLogo(){
   const src=edLogoUrl;
@@ -770,7 +775,7 @@ function readForm(){
     el.querySelectorAll('[data-k]').forEach(inp=>{
       const k=inp.dataset.k;
       if(k==='active')p.active=inp.checked;
-      else if(k==='price'||k==='usd'){const v=inp.value.trim().replace(/,/g,'');p[k]=v===''?null:v;}
+      else if(k==='price'||k==='usd'){const v=latin(inp.value);p[k]=v===''?null:v;}
       else p[k]=inp.value.trim()||(k==='duration_ar'||k==='duration_en'?'':null);
     });
   });
@@ -801,7 +806,9 @@ async function saveTool(){
     }
   }
   if(ed.active&&!live.some(p=>p.active)){toast('الأداة الظاهرة لازم يكون فيها باقة ظاهرة واحدة على الأقل',true);return;}
+  const seen={};for(const p of live.filter(p=>p.active)){const k=(p.short_ar||p.duration_ar).replace(/\s+/g,' ').trim();if(seen[k]&&!confirm('فيه باقتين ظاهرين بنفس الاسم «'+k+'»، والعميل مش هيعرف الفرق. تحفظ كده؟'))return;seen[k]=1;}
   const btn=$('edSave');btn.disabled=true;btn.textContent='جاري الحفظ...';
+  let created=!!ed._created;
   try{
     const isNew=!ed.id;
     const key=isNew?slug(ed.name):ed.key;
@@ -812,24 +819,28 @@ async function saveTool(){
     if(isNew){
       row.key=key;row.sort_order=TOOLS.length?Math.max(...TOOLS.map(t=>t.sort_order||0))+1:0;
       if(!logo_url){row.logo_text=ed.name.replace(/[^A-Za-z0-9]/g,'').slice(0,3).toUpperCase()||'?';row.logo_bg='#7C4DFF';}
-      const {data,error}=await sb.from('catalog_tools').insert(row).select().single();
-      if(error)throw error;toolId=data.id;
-    }else{
+      const {data,error}=await sb.from('catalog_tools').insert({...row,active:false}).select().single();
+      if(error)throw error;toolId=ed.id=data.id;ed.key=key;ed.logo_url=logo_url;ed._created=created=true;edLogoFile=null;
+    }else if(!created){
       const {error}=await sb.from('catalog_tools').update(row).eq('id',toolId);
       if(error)throw error;
     }
     const clean=p=>({duration_ar:p.duration_ar,duration_en:p.duration_en||'',price:num(p.price),usd:num(p.usd),usd_unit:p.usd_unit||null,
       short_ar:p.short_ar||null,short_en:p.short_en||null,note_ar:p.note_ar||null,note_en:p.note_en||null,active:!!p.active,sort_order:p.sort_order||0});
     const ins=live.filter(p=>p._new).map(p=>Object.assign(clean(p),{tool_id:toolId}));
-    if(ins.length){const {error}=await sb.from('catalog_plans').insert(ins);if(error)throw error;}
+    if(ins.length){
+      const {data,error}=await sb.from('catalog_plans').insert(ins).select('id');if(error)throw error;
+      live.filter(p=>p._new).forEach((p,i)=>{if(data&&data[i]){p.id=data[i].id;p._new=false;}});
+    }
     for(const p of live.filter(p=>!p._new)){
       const {error}=await sb.from('catalog_plans').update(clean(p)).eq('id',p.id);if(error)throw error;
     }
+    if(created){const {error}=await sb.from('catalog_tools').update({name:ed.name,category_key:ed.category_key,active:ed.active,logo_url}).eq('id',toolId);if(error)throw error;}
     edLogoFile=null;
     await loadAll();
     toast('✓ اتحفظ — الموقع اتحدث');
     closeEditor(true);
-  }catch(err){toast('ما اتحفظش: '+friendlyErr(err),true);}
+  }catch(err){toast((created?'الأداة اتسجلت مخفية بس لسه ناقصة. دوس حفظ تاني تكمّل: ':'ما اتحفظش: ')+friendlyErr(err),true);if(created)loadAll();}
   btn.disabled=false;btn.textContent='💾 حفظ';
 }
 function previewTool(){
@@ -934,12 +945,19 @@ function renderOffersList(){
     const orig=p?Number(p.price)||0:0;
     const offer=Number(o.offer_price)||0;
     const disc=orig>0?Math.round((1-offer/orig)*100):0;
-    const exp=o.expires_at?'ينتهي: '+new Date(o.expires_at).toLocaleString('ar-EG',{dateStyle:'medium',timeStyle:'short'}):'بدون تاريخ انتهاء';
+    const past=isPast(o.expires_at),live=o.active&&!past;
+    const exp=o.expires_at?(past?'انتهى: ':'ينتهي: ')+new Date(o.expires_at).toLocaleString('ar-EG',{dateStyle:'medium',timeStyle:'short'}):'بدون تاريخ انتهاء';
     return '<div class="of-card" onclick="openOfferEditor(\''+o.id+'\')">'+
-      '<div class="of-top"><div class="of-name">'+esc(name)+'</div><span class="of-badge '+(o.active?'on':'off')+'">'+(o.active?'فعّال':'متوقف')+'</span></div>'+
+      '<div class="of-top"><div class="of-name">'+esc(name)+'</div><span class="of-badge '+(live?'on':'off')+'">'+(live?'شغال':past?'انتهى':'متوقف')+'</span></div>'+
       '<div class="of-prices"><span class="old">'+(orig?fmt(orig)+' ج.م':'—')+'</span><span class="new">'+fmt(offer)+' ج.م</span>'+(disc>0?'<span class="disc">-'+disc+'%</span>':'')+'</div>'+
-      '<div class="of-exp">'+exp+'</div></div>';
+      '<div class="of-exp">'+exp+(past?' <button class="btn" style="padding:5px 12px;margin-inline-start:8px" onclick="event.stopPropagation();renewOffer(\''+o.id+'\')">🔁 جدّده أسبوع</button>':'')+'</div></div>';
   }).join('');
+}
+async function renewOffer(id){
+  const until=new Date(Date.now()+7*864e5).toISOString();
+  const {error}=await sb.from('catalog_offers').update({expires_at:until,active:true}).eq('id',id);
+  if(error){toast('ما اتجددش: '+friendlyErr(error),true);return;}
+  toast('✓ العرض رجع شغال لمدة أسبوع');await loadOffers();renderOffersList();
 }
 function openOfferEditor(id){
   const o=id?OFFERS_DATA.find(x=>x.id===id):null;
@@ -958,7 +976,7 @@ function openOfferEditor(id){
     $('ofPlan').value=o.plan_id;
     $('ofPrice').value=o.offer_price||'';
     $('ofPriceUsd').value=o.offer_usd||'';
-    $('ofExpiry').value=o.expires_at?o.expires_at.slice(0,16):'';
+    $('ofExpiry').value=toLocalInput(o.expires_at);
     $('ofActive').checked=o.active;
   }else{
     $('ofPrice').value='';$('ofPriceUsd').value='';$('ofExpiry').value='';$('ofActive').checked=true;
@@ -981,12 +999,15 @@ function showOrigPrice(){
 }
 async function saveOffer(){
   const planId=$('ofPlan').value;
-  const price=$('ofPrice').value.trim().replace(/,/g,'');
-  const priceUsd=$('ofPriceUsd').value.trim().replace(/,/g,'');
+  const price=latin($('ofPrice').value);
+  const priceUsd=latin($('ofPriceUsd').value);
   const expiry=$('ofExpiry').value;
   const active=$('ofActive').checked;
   if(!planId){toast('اختار باقة',true);return;}
   if(!price||!(Number(price)>0)){toast('اكتب سعر العرض',true);return;}
+  const base=Number((PLANS.find(p=>p.id===planId)||{}).price)||0;
+  if(base&&Number(price)>=base){toast('سعر العرض لازم يكون أقل من السعر الأصلي ('+fmt(base)+' ج.م)',true);return;}
+  if(active&&expiry&&new Date(expiry)<=new Date()){toast('ميعاد الانتهاء ده عدّى، اختار ميعاد جاي',true);return;}
   const btn=$('ofSave');btn.disabled=true;btn.textContent='جاري الحفظ...';
   try{
     const row={plan_id:planId,offer_price:Number(price),offer_usd:priceUsd&&Number(priceUsd)>0?Number(priceUsd):null,expires_at:expiry?new Date(expiry).toISOString():null,active};
@@ -1118,10 +1139,28 @@ async function faSaveDevice(){
 
 // ================= discount codes admin =================
 let DISCOUNTS_DATA=[],editDiscount=null;
+// the codes live on the orders server, where only the admin can list them. The old table on the catalog server could be
+// read by anyone; whatever is still there is offered for moving (and is deleted from the old place).
+let OLD_CODES=[];
 async function loadDiscounts(){
-  const {data,error}=await sb.from('discount_codes').select('id,code,discount_amount,active,max_uses,used_count,expires_at,created_at').order('created_at',{ascending:false});
+  sb.from('discount_codes').select('*').then(({data})=>{OLD_CODES=data||[];renderOldCodes();});
+  const {data,error}=await ordersSb().from('discount_codes').select('id,code,discount_amount,active,max_uses,used_count,expires_at,created_at').order('created_at',{ascending:false});
   if(error){toast('تعذّر تحميل الأكواد: '+friendlyErr(error),true);return;}
   DISCOUNTS_DATA=data||[];
+}
+function renderOldCodes(){
+  const box=$('dcOld');if(!box)return;
+  box.innerHTML=OLD_CODES.length?'<div class="dc-card" style="border-color:rgba(255,171,30,.5)"><b>⚠️ '+(OLD_CODES.length===1?'كود قديم مكشوف':OLD_CODES.length+' أكواد قديمة مكشوفة')+'</b><div class="muted" style="margin:6px 0 10px">أي حد كان يقدر يقرا: '+esc(OLD_CODES.map(c=>c.code).join('، '))+'. انقلها للمكان المقفول وهتتمسح من القديم.</div><button class="btn" onclick="moveOldCodes(this)">🔒 انقلها دلوقتي</button></div>':'';
+}
+async function moveOldCodes(btn){
+  btn.disabled=true;
+  try{
+    const have=new Set(DISCOUNTS_DATA.map(d=>d.code));
+    const rows=OLD_CODES.map(c=>({code:String(c.code).trim().toUpperCase(),discount_amount:c.discount_amount,active:c.active,max_uses:c.max_uses>0?c.max_uses:null,used_count:c.used_count||0,expires_at:c.expires_at})).filter(r=>!have.has(r.code)&&!/\s/.test(r.code));
+    if(rows.length){const {error}=await ordersSb().from('discount_codes').insert(rows);if(error)throw error;}
+    const {error}=await sb.from('discount_codes').delete().in('id',OLD_CODES.map(c=>c.id));if(error)throw error;
+    toast('✓ الأكواد بقت في المكان المقفول');await loadDiscounts();renderDiscountsList();
+  }catch(e){toast('ما اتنقلتش: '+friendlyErr(e),true);btn.disabled=false;}
 }
 function openDiscountsAdmin(){
   loadDiscounts().then(renderDiscountsList);
@@ -1131,7 +1170,8 @@ function closeDiscountsAdmin(){$('vDiscounts').classList.add('hidden');document.
 function renderDiscountsList(){
   if(!DISCOUNTS_DATA.length){$('discountsList').innerHTML='<div class="dc-empty">مفيش أكواد — دوس "+ كود جديد"</div>';return;}
   $('discountsList').innerHTML=DISCOUNTS_DATA.map(d=>{
-    const badge=d.active?'<span class="dc-badge on">فعّال</span>':'<span class="dc-badge off">متوقف</span>';
+    const done=isPast(d.expires_at)?'انتهى':d.max_uses!=null&&d.used_count>=d.max_uses?'خلص':'';
+    const badge=done?'<span class="dc-badge off">'+done+'</span>':d.active?'<span class="dc-badge on">شغال</span>':'<span class="dc-badge off">متوقف</span>';
     const uses=d.max_uses!=null?d.used_count+'/'+d.max_uses:d.used_count+' مرة';
     const exp=d.expires_at?'ينتهي: '+new Date(d.expires_at).toLocaleDateString('ar-EG',{day:'numeric',month:'short',year:'numeric'}):'';
     return '<div class="dc-card" onclick="openDiscountEditor(\''+d.id+'\')"><div class="dc-top"><span class="dc-code">'+esc(d.code)+'</span>'+badge+'</div><div class="dc-info"><span>خصم: <b>'+fmt(d.discount_amount)+' ج.م</b></span><span>استخدام: '+uses+'</span>'+(exp?'<span>'+exp+'</span>':'')+'</div></div>';
@@ -1145,7 +1185,7 @@ function openDiscountEditor(id){
     $('dcCode').value=editDiscount.code;
     $('dcAmount').value=editDiscount.discount_amount;
     $('dcMaxUses').value=editDiscount.max_uses!=null?editDiscount.max_uses:'';
-    $('dcExpiry').value=editDiscount.expires_at?editDiscount.expires_at.slice(0,16):'';
+    $('dcExpiry').value=toLocalInput(editDiscount.expires_at);
     $('dcActive').checked=editDiscount.active;
   }else{
     $('dcCode').value='';$('dcAmount').value='';$('dcMaxUses').value='';$('dcExpiry').value='';$('dcActive').checked=true;
@@ -1155,20 +1195,27 @@ function openDiscountEditor(id){
 function closeDiscountEditor(){$('vDiscountEdit').classList.add('hidden');editDiscount=null;}
 async function saveDiscount(){
   const code=$('dcCode').value.trim().toUpperCase();
-  const amount=$('dcAmount').value.trim().replace(/,/g,'');
-  const maxUses=$('dcMaxUses').value.trim();
+  const amount=latin($('dcAmount').value);
+  const maxUses=latin($('dcMaxUses').value);
   const expiry=$('dcExpiry').value;
   const active=$('dcActive').checked;
   if(!code){toast('اكتب الكود',true);return;}
+  if(/\s/.test(code)){toast('الكود لازم يكون كلمة واحدة من غير مسافات',true);return;}
+  if(DISCOUNTS_DATA.some(d=>d.code===code&&(!editDiscount||d.id!==editDiscount.id))){toast('الكود ده موجود قبل كده',true);return;}
   if(!amount||!(Number(amount)>0)){toast('اكتب قيمة الخصم',true);return;}
+  if(maxUses&&!(Number.isInteger(Number(maxUses))&&Number(maxUses)>0)){toast('عدد مرات الاستخدام لازم يكون رقم صحيح أكبر من صفر',true);return;}
+  if(active&&expiry&&new Date(expiry)<=new Date()){toast('ميعاد الانتهاء ده عدّى، اختار ميعاد جاي',true);return;}
+  const top=Math.max(0,...PLANS.filter(p=>p.active).map(p=>Number(p.price)||0)),low=PLANS.filter(p=>p.active&&Number(p.price)>0&&Number(p.price)<=Number(amount)).length;
+  if(Number(amount)>=top&&top){toast('الخصم أكبر من أغلى سعر عندك ('+fmt(top)+' ج.م)',true);return;}
+  if(low&&!confirm('الخصم ده هيخلي '+low+' باقة ببلاش، عشان سعرها أقل من '+fmt(amount)+' ج.م. تكمّل؟'))return;
   const btn=$('dcSave');btn.disabled=true;btn.textContent='جاري الحفظ...';
   try{
     const row={code,discount_amount:Number(amount),max_uses:maxUses?Number(maxUses):null,expires_at:expiry?new Date(expiry).toISOString():null,active};
     if(editDiscount){
-      const {error}=await sb.from('discount_codes').update(row).eq('id',editDiscount.id);
+      const {error}=await ordersSb().from('discount_codes').update(row).eq('id',editDiscount.id);
       if(error)throw error;
     }else{
-      const {error}=await sb.from('discount_codes').insert(row);
+      const {error}=await ordersSb().from('discount_codes').insert(row);
       if(error)throw error;
     }
     toast('✓ الكود اتحفظ');
@@ -1179,7 +1226,7 @@ async function saveDiscount(){
 async function deleteDiscount(){
   if(!editDiscount||!confirm('حذف الكود ده نهائياً؟'))return;
   try{
-    const {error}=await sb.from('discount_codes').delete().eq('id',editDiscount.id);
+    const {error}=await ordersSb().from('discount_codes').delete().eq('id',editDiscount.id);
     if(error)throw error;
     toast('✓ الكود اتحذف');
     await loadDiscounts();renderDiscountsList();closeDiscountEditor();

@@ -304,7 +304,7 @@ const ORDER_STATUS_AR={pending:'قيد الانتظار',paid:'مدفوع',proce
 const SUB_STATUS_AR={active:'نشط',expired:'منتهي',cancelled:'ملغي'};
 const ORDER_FILTERS=[['all','الكل'],['proof','إثبات مرفوع'],['pending','قيد الانتظار'],['paid','مدفوع'],['processing','قيد التنفيذ'],['completed','مكتمل'],['cancelled','ملغي']];
 const ORDER_NEXT={pending:[['paid','قبول الدفع','ok'],['cancelled','إلغاء','danger']],paid:[['processing','بدء التنفيذ','ok'],['refunded','استرداد','danger']],processing:[['completed','تم التسليم','ok']],completed:[],cancelled:[],refunded:[]};
-const TABS=[['orders','📦','الطلبات'],['customers','👥','العملاء'],['subs','🔑','الاشتراكات'],['store','🏪','المتجر'],['logs','📋','سجل الطلبات']]; // tools/prices now live in 'الإدارة'
+const TABS=[['orders','📦','الطلبات'],['customers','👥','العملاء'],['subs','🔑','الاشتراكات'],['logs','📋','سجل الطلبات']]; // tools/prices now live in 'الإدارة'
 
 function esc(s){const d=document.createElement('div');d.textContent=s;return d.innerHTML;}
 function money(v){return Number(v||0).toLocaleString('ar-EG')+' ج.م';}
@@ -394,12 +394,7 @@ async function loadData(){
     restGet('customer_access_codes?select=*&order=created_at.desc&limit=200',token),
     restGet('customer_activity_logs?select=*&order=created_at.desc&limit=500',token)
   ]);
-  const [storeTools,storeCats,storePlans]=await Promise.all([
-    restGet('store_tools?select=*',token).catch(()=>[]),
-    restGet('store_categories?select=*',token).catch(()=>[]),
-    restGet('store_plans?select=*',token).catch(()=>[])
-  ]);
-  adminData={customers,orders,subs,codes,logs,storeTools:await storeTools,storeCats:await storeCats,storePlans:await storePlans};
+  adminData={customers,orders,subs,codes,logs};
 }
 async function refreshData(){
   const btn=$('refreshBtn');btn.disabled=true;btn.textContent='⏳';
@@ -465,7 +460,6 @@ function renderTab(){
   if(currentTab==='orders')return renderOrders(root,q,match);
   if(currentTab==='customers')return renderCustomers(root,q,match);
   if(currentTab==='subs')return renderSubs(root,q,match);
-  if(currentTab==='store')return renderStore(root,q,match);
   if(currentTab==='logs')return renderLogs(root,q,match);
   if(currentTab==='tools')return renderTools(root);
 }
@@ -533,20 +527,6 @@ function renderSubs(root,q,match){
     return '<div class="row"><div><b>'+esc(x.tool)+' · '+esc(x.plan)+'</b>'+(name?'<br><span class="row-dim">'+esc(name)+'</span>':'')+'</div><div style="text-align:left"><span class="sub-badge '+(x.status||'')+'">'+esc(SUB_STATUS_AR[x.status]||x.status)+'</span>'+(x.ends_at?'<br><span class="row-dim">'+fmtDate(x.ends_at)+'</span>':'')+'</div></div>';}).join('');
   root.innerHTML='<div class="card"><div class="card-h">🔑 الاشتراكات <small>'+list.length+'</small></div>'+(rows||'<div class="empty">لا توجد اشتراكات</div>')+(list.length>listLimit?'<button class="show-more" onclick="showMore()">المزيد</button>':'')+'</div>';
 }
-
-/* ── Store ── */
-function renderStore(root,q,match){
-  const tools=adminData.storeTools||[],cats=adminData.storeCats||[],plans=adminData.storePlans||[];
-  const catName=c=>c.name_ar||c.name_en;
-  const catOpts=sel=>cats.map(c=>'<option value="'+esc(c.id)+'"'+(String(c.id)===String(sel)?' selected':'')+'>'+esc(catName(c))+'</option>').join('');
-  const catRows=cats.map(c=>'<div class="store-row"><strong>'+esc(catName(c))+'</strong><label class="sw"><input type="checkbox"'+(c.active!==false?' checked':'')+' onchange="storeUpdate(\'admin_store_update_category\',{id:\''+esc(c.id)+'\',active:this.checked})"><span></span></label></div>').join('');
-  const toolList=tools.filter(t=>match([t.name]));
-  const toolRows=toolList.slice(0,listLimit).map(t=>{const tp=plans.filter(p=>String(p.tool_id)===String(t.id));const on=t.active!==false;
-    const pr=tp.map(p=>'<div class="plan-row"><span class="plan-name">'+esc(p.duration_ar||p.short_ar||p.duration_en||'')+'</span><input type="number" min="0" step="0.5" value="'+(p.price??'')+'" placeholder="EGP" style="width:70px" onchange="storeUpdate(\'admin_store_update_plan\',{id:\''+esc(p.id)+'\',price:Number(this.value)})"><input type="number" min="0" step="0.5" value="'+(p.usd??'')+'" placeholder="$" style="width:60px" onchange="storeUpdate(\'admin_store_update_plan\',{id:\''+esc(p.id)+'\',usd:Number(this.value)})"><label class="sw"><input type="checkbox"'+(p.active!==false?' checked':'')+' onchange="storeUpdate(\'admin_store_update_plan\',{id:\''+esc(p.id)+'\',active:this.checked})"><span></span></label></div>').join('')||'<div class="row-dim" style="padding:4px 0">مفيش خطط</div>';
-    return '<details class="tool-det"><summary><span>'+esc(t.name)+'</span><span class="badge '+(on?'completed':'cancelled')+'">'+(on?'ظاهرة':'مخفية')+'</span></summary><div class="tool-body"><div class="tool-row"><span>القسم</span><select onchange="storeUpdate(\'admin_store_update_tool\',{id:\''+esc(t.id)+'\',category_id:this.value})">'+catOpts(t.category_id)+'</select><label class="sw"><input type="checkbox"'+(on?' checked':'')+' onchange="storeUpdate(\'admin_store_update_tool\',{id:\''+esc(t.id)+'\',active:this.checked})"><span></span></label></div>'+pr+'</div></details>';}).join('');
-  root.innerHTML='<div class="card"><div class="card-h">📂 الأقسام <small>'+cats.length+'</small></div>'+(catRows||'<div class="empty">لا توجد أقسام</div>')+'</div><div class="card"><div class="card-h">🛠️ الأدوات <small>'+toolList.length+'</small></div>'+(toolRows||'<div class="empty">لا توجد أدوات</div>')+(toolList.length>listLimit?'<button class="show-more" onclick="showMore()">المزيد</button>':'')+'</div>';
-}
-async function storeUpdate(action,payload){try{const token=await getToken();await apiCall(Object.assign({action},payload),token);toast('تم ✓');await loadData();renderTab();}catch(e){toast(e.message);}}
 
 /* ── Logs (all orders history) ── */
 function renderLogs(root,q,match){

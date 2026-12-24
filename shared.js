@@ -96,18 +96,37 @@ function saveOrdersSession(s){
 async function ordersUnlock(s){
   const {data:{session:cs}}=await catalogSb.auth.getSession();
   if(!cs||_claims(cs.access_token).aal!=='aal2')return null;
-  if((_claims(s.access_token).exp||0)*1000-Date.now()<60e3){
+  s=await ordersFresh(s);
+  const x=await _ordersFetch(ORDERS_URL+'/functions/v1/admin-code',{method:'POST',headers:{apikey:ORDERS_KEY,'Content-Type':'application/json',Authorization:'Bearer '+s.access_token},body:JSON.stringify({catalog_token:cs.access_token})});
+  if(!x.r.ok||!x.data.ok)throw _ordersErr(x.data.error==='forbidden'?'الحساب ده مش أدمن في لوحة الطلبات':'سيرفر الطلبات ما قبلش الكود ('+x.r.status+')',JSON.stringify(x.data).slice(0,160));
+  s={...s,coded:_claims(s.access_token).session_id};saveOrdersSession(s);
+  return s;
+}
+// the session with a token that is good for at least another minute
+let _freshing=null;
+function ordersFresh(s){
+  if((_claims(s.access_token).exp||0)*1000-Date.now()>=60e3)return Promise.resolve(s);
+  if(!_freshing)_freshing=(async()=>{
     const f=await _ordersFetch(ORDERS_URL+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:ORDERS_KEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:s.refresh_token})});
     if(!f.r.ok||!f.data.access_token){
       if(f.r.status<500){localStorage.removeItem('alalmie_admin_session');sessionStorage.removeItem('alalmie_admin_session');}
       throw _ordersErr('جلسة الطلبات انتهت، ادخل تاني',JSON.stringify(f.data).slice(0,160));
     }
     s={...s,access_token:f.data.access_token,refresh_token:f.data.refresh_token||s.refresh_token};saveOrdersSession(s);
-  }
-  const x=await _ordersFetch(ORDERS_URL+'/functions/v1/admin-code',{method:'POST',headers:{apikey:ORDERS_KEY,'Content-Type':'application/json',Authorization:'Bearer '+s.access_token},body:JSON.stringify({catalog_token:cs.access_token})});
-  if(!x.r.ok||!x.data.ok)throw _ordersErr(x.data.error==='forbidden'?'الحساب ده مش أدمن في لوحة الطلبات':'سيرفر الطلبات ما قبلش الكود ('+x.r.status+')',JSON.stringify(x.data).slice(0,160));
-  s={...s,coded:_claims(s.access_token).session_id};saveOrdersSession(s);
-  return s;
+    return s;
+  })().finally(()=>{_freshing=null;});
+  return _freshing;
+}
+// tables of the orders server, from any admin page (same calls as catalogSb)
+let _ordersSb=null;
+function ordersSb(){
+  if(!_ordersSb)_ordersSb=supabase.createClient(ORDERS_URL,ORDERS_KEY,{accessToken:async()=>{
+    let s=ordersSession();if(!s)throw _ordersErr('الطلبات محتاجة دخول، ارجع للرئيسية وادخل تاني');
+    if(!ordersUnlocked(s))s=await ordersUnlock(s);
+    if(!s)throw _ordersErr('الطلبات محتاجة كود جوجل، ارجع للرئيسية');
+    return (await ordersFresh(s)).access_token;
+  }});
+  return _ordersSb;
 }
 async function signOutEverything(){
   const os=ordersSession();
