@@ -161,14 +161,34 @@ const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function toast(m,bad){const t=$('toast');t.textContent=m;t.className='toast show'+(bad?' bad':'');clearTimeout(t._t);t._t=setTimeout(()=>t.className='toast',2600);}
 function show(v){['vLogin','vEnroll','vMfa','vHub'].forEach(x=>$(x).classList.toggle('hidden',x!==v));}
-let enrollFactorId=null,enrollExtra=false;
+let enrollFactorId=null,enrollExtra=false,typed=false;
+
+// After login the new admin (app/) opens by itself. This page stays for logging in, plus two doors from its settings:
+//   #menu      the old admin's squares (remembered for this tab, so "back" in the old pages returns here)
+//   #security  the authenticator devices
+const OLD_KEY='alalmie_old_admin';                     // also read by cc/ and cleared by app/
+let secOnly=location.hash==='#security';
+if(location.hash==='#menu')sessionStorage.setItem(OLD_KEY,'1');
+const toApp=()=>!secOnly&&sessionStorage.getItem(OLD_KEY)!=='1'&&ordersUnlocked(ordersSession());
+function openApp(){
+  // sent back here right after opening it = something is wrong with the session; show this page instead of looping
+  if(Date.now()-(+sessionStorage.getItem('alalmie_app_at')||0)<8000)return false;
+  sessionStorage.setItem('alalmie_app_at',Date.now());location.replace('app/');return true;
+}
+function enter(){
+  if(toApp()&&openApp())return;
+  if(!ordersSession()&&!typed&&!secOnly&&sessionStorage.getItem(OLD_KEY)!=='1'){ // orders session ended: one login renews both
+    show('vLogin');$('lRemember').checked=rememberOn();$('lErr').textContent='الجلسة انتهت، ادخل تاني';return;
+  }
+  showHub();if(secOnly)openSecurity();
+}
 
 async function route(){
   const {data:{session}}=await catalogSb.auth.getSession();
   if(!session){show('vLogin');$('lRemember').checked=rememberOn();return;}
   const {data:aal,error}=await catalogSb.auth.mfa.getAuthenticatorAssuranceLevel();
   if(error){await catalogSb.auth.signOut();show('vLogin');return;}
-  if(aal.currentLevel==='aal2'){await openOrders();showHub();return;}
+  if(aal.currentLevel==='aal2'){await openOrders();enter();return;}
   if(aal.nextLevel==='aal2'){show('vMfa');setTimeout(()=>$('mCode').focus(),50);return;}
   startEnroll(false);
 }
@@ -204,14 +224,14 @@ $('loginForm').addEventListener('submit',async e=>{
     $('lErr').textContent='اسم المستخدم أو كلمة السر غلط';btn.disabled=false;return;
   }
   localStorage.setItem('alalmie_admin_user',u.includes('@')?u.split('@')[0]:u.toLowerCase());
-  $('lPass').value='';btn.disabled=false;
+  $('lPass').value='';btn.disabled=false;typed=true;
   await route();
 });
 
 async function startEnroll(extra){
   enrollExtra=extra;
   $('eErr').textContent='';$('eCode').value='';$('eQr').innerHTML='…';$('eSecret').textContent='';
-  if(extra)closeSecurity();
+  if(extra){if(secOnly)$('vSec').classList.add('hidden');else closeSecurity();}
   show('vEnroll');
   try{
     const {data:list}=await catalogSb.auth.mfa.listFactors();
@@ -259,7 +279,7 @@ $('mfaForm').addEventListener('submit',async e=>{
 
 async function openSecurity(){
   $('vSec').classList.remove('hidden');
-  try{history.pushState({sec:1},'');}catch(e){}
+  if(!secOnly)try{history.pushState({sec:1},'');}catch(e){}
   const {data}=await catalogSb.auth.mfa.listFactors();
   const fs=(data?.totp||[]).filter(f=>f.status==='verified');
   $('secList').innerHTML=fs.map(f=>'<div class="factor"><span>📱 '+esc(f.friendly_name||'Authenticator')+'</span>'+
@@ -267,6 +287,7 @@ async function openSecurity(){
 }
 function closeSecurity(fromPop){
   if($('vSec').classList.contains('hidden'))return;
+  if(secOnly&&!fromPop)return location.replace('app/#set');   // came from the new admin's settings
   $('vSec').classList.add('hidden');
   if(!fromPop&&history.state&&history.state.sec)history.back();
 }
@@ -278,9 +299,14 @@ async function removeFactor(id){
   await catalogSb.auth.refreshSession();
   toast('اتشال الجهاز');openSecurity();
 }
-async function signOutAll(){await signOutEverything();closeSecurity(true);show('vLogin');}
+async function signOutAll(){
+  await signOutEverything();closeSecurity(true);
+  secOnly=false;sessionStorage.removeItem(OLD_KEY);sessionStorage.removeItem('alalmie_app_at');
+  try{history.replaceState(null,'',location.pathname);}catch(e){}
+  show('vLogin');
+}
 
-route();
+if(!(toApp()&&openApp()))route();
 </script>
 </body>
 </html>

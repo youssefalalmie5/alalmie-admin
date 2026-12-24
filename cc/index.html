@@ -233,6 +233,10 @@ textarea.inp{resize:vertical;font:inherit;color:inherit}
 .pushcard .acts:empty{display:none}
 .sheet .wa-none{font-size:12.5px;color:#fbbf24;margin:6px 0}
 </style>
+<script>
+// opened from a Telegram message or an old bookmark: the new admin is the main one now. From the old admin's squares it stays here.
+if(sessionStorage.getItem('alalmie_old_admin')!=='1'){window.toNew=true;location.replace('../app/#ord');}
+</script>
 <link rel="icon" href="../icon-192.png">
 <link rel="apple-touch-icon" href="../icon-192.png">
 <link rel="manifest" href="../manifest.json">
@@ -999,6 +1003,7 @@ async function catalogOk(){
   return !error&&aal.currentLevel==='aal2';
 }
 async function boot(){
+  if(window.toNew)return;
   session=ordersSession();
   const authP=catalogOk();
   if(!session){if(!await authP){location.replace('../');return;}

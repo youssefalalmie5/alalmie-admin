@@ -8,6 +8,7 @@
 
 ## ملاحظات المشروع (ريبو الإدارة alalmie-admin)
 - تطبيق الإدارة الموحّد: `index.html` (دخول + مربعين) و`tools/` (الإدارة) و`orders/` (الطلبات) و`shared.js` (تسجيل الدخول المشترك).
+- الإدارة الأساسية: `app/` (صفحة واحدة لكل حاجة) وبتفتح بعد الدخول على طول. القديمة من `index.html#menu`، وصفحة `cc/` بتحوّل للجديدة إلا لو جاية من هناك.
 - **النشر من فرع `gh-pages`**: بعد أي رفع على `main` لازم `git push origin main:gh-pages`.
 - المتجر في ريبو `-Alalmie-Store`: `index.html` + `app.js` + `styles.css` + `sw.js` (network-first).
 - الكتالوج في مشروع Supabase `lbqgugoogcokmokdbyqx`.

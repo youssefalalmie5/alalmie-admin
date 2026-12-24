@@ -375,7 +375,7 @@ function settings(){const n=newPays().length,seen=Math.max(0,...S.phones.map(p=>
   return head('الإعدادات')+'<div class="two"><section class="sec first"><div class="h"><h2>يشتغل لوحده</h2><button class="lnk" onclick="autoMore()">ضبط</button></div><div class="card">'+Object.entries(AUTO).map(([k,a])=>row(a[0],'ac',a[1],a[2](S.set),sw(S.set[k],'auto(\''+k+'\')',a[1]))).join('')+'</div><div class="h sec"><h2>المتجر</h2></div>'+storeCard()+'</section><section class="sec first"><div class="h"><h2>الربط والأمان</h2></div><div class="card">'+
    lk('cash','التحويلات الواصلة',n?cnt(n,'تحويل محدش راجعه','تحويلين محدش راجعهم','تحويلات محدش راجعها','تحويل محدش راجعه'):'كله متراجع','money()')+lk('phone','موبايل استقبال التحويلات',S.phones.length?cnt(S.phones.length,'موبايل مربوط','موبايلين مربوطين','موبايلات مربوطة','موبايل مربوط')+(seen?' · آخر اتصال '+ago(seen):''):'مفيش موبايل مربوط','phones()')+
    lk('chat','بوت تليجرام',tg==null?'بنشوف…':tg?'مربوط':'مش مربوط','tgs()')+lk('bell','إشعارات الطلبات',{on:'شغالة على الجهاز ده',off:'مقفولة على الجهاز ده',denied:'مقفولة من إعدادات المتصفح',no:'المتصفح ده مش بيدعمها',ios:'ضيف الإدارة للشاشة الرئيسية الأول'}[push]||'بنشوف…','pushT()')+
-   lk('paint','شكل المتجر','الألوان والخلفية','location.href=\'../appearance/\'')+lk('lock','الأمان','أجهزة كود جوجل','location.href=\'../\'')+lk('list','الإدارة القديمة','لسه شغالة لو احتجتها','location.href=\'../cc/\'')+lk('out','خروج','من الجهاز ده','bye()')+'</div></section></div>';}
+   lk('paint','شكل المتجر','الألوان والخلفية','location.href=\'../appearance/\'')+lk('lock','الأمان','أجهزة كود جوجل','location.href=\'../#security\'')+lk('list','الإدارة القديمة','لسه شغالة لو احتجتها','location.href=\'../#menu\'')+lk('out','خروج','من الجهاز ده','bye()')+'</div></section></div>';}
 function bye(){ask('تخرج من الإدارة؟','هتحتاج الباسورد وكود جوجل عشان تدخل تاني.','خروج',async()=>{await signOutEverything();location.replace('../');},1);}
 function money(){const L=newPays(),old=L.filter(p=>Date.parse(p.received_at)<Date.now()-2*864e5).length;
   sheet('<h3>التحويلات الواصلة</h3><p class="dim sm">اللي محدش راجعها، آخر 14 يوم</p>'+(old?'<button class="btn w mt" onclick="arch(this)">تجاهل القديمة (أقدم من يومين)</button>':'')+'<div class="card mt">'+(L.slice(0,40).map(p=>{const o=S.orders.find(x=>x.pm&&x.pm.p.id===p.id);return '<div class="pay"><div class="pair"><b>'+egp(p.amount)+'</b><span class="dim sm">'+ago(Date.parse(p.received_at))+'</span></div><small class="dim">'+wname[p.wallet]+(p.sender?' · '+bd(p.sender):'')+'</small><div class="g2">'+(o?'<button class="btn p" onclick="pay(\''+o.id+'\',this)">طلب '+bd(o.cust)+'، أكّد</button>':'<button class="btn" onclick="link_(\''+p.id+'\')">اربطه بطلب</button>')+'<button class="btn" onclick="skip(\''+p.id+'\',this)">مش طلب</button></div></div>';}).join('')||'<div class="row dim">كل التحويلات متراجعة</div>')+'</div>');}
@@ -406,10 +406,11 @@ async function refresh(all,btn){
   if(busy)return;busy=true;if(btn)btn.classList.add('wait');
   try{const n=S.pays.map(p=>p.id+p.status).join()+JSON.stringify([S.set,S.mnt]);const ch=await loadOrders(all);await loadMoney();if(all||ch)await loadStock();if(all)await Promise.all([loadCatalog(),loadCodes()]);
     const was=online;online=true;if(all||ch||!was||n!==S.pays.map(p=>p.id+p.status).join()+JSON.stringify([S.set,S.mnt])){build();if(!sheetOn)draw();else nav();}if(all&&btn)toast('اتحدّث');}
-  catch(e){const was=online;online=false;if(was&&!sheetOn)draw();if(btn)toast(why(e),true);}
+  catch(e){if(!ordersSession()&&!sheetOn)return location.replace('../');const was=online;online=false;if(was&&!sheetOn)draw();if(btn)toast(why(e),true);}
   finally{busy=false;if(btn&&btn.isConnected)btn.classList.remove('wait');}
 }
 async function boot(){
+  sessionStorage.removeItem('alalmie_old_admin');
   if(localStorage.getItem('alalmie_app_theme')==='light')document.documentElement.classList.add('light');
   const say=(t,b)=>{$('view').innerHTML='<div class="boot"><img src="../icon-192.png" alt="" width="72" height="72"><p>'+t+'</p>'+(b||'')+'</div>';};
   say('لحظة…');
@@ -417,12 +418,13 @@ async function boot(){
     const {data:{session:c}}=await catalogSb.auth.getSession();let s=ordersSession();
     if(!c||_claims(c.access_token).aal!=='aal2'||!s)return location.replace('../');
     if(!ordersUnlocked(s)&&!(s=await ordersUnlock(s)))return location.replace('../');
+    await ordersFresh(s);                                  // a session ended from another device is noticed here at once
     await Promise.all([loadOrders(true),loadMoney(),loadStock(),loadCodes(),loadCatalog()]);
-  }catch(e){return say(esc(why(e)),'<button class="btn p" onclick="boot()">جرّب تاني</button><a class="btn" href="../">الرئيسية</a>');}
-  ready=true;const h=location.hash.slice(1);if(V[h])cur=h;try{history.replaceState({v:cur},'','#'+cur);}catch(e){}build();draw();
+  }catch(e){if(!ordersSession())return location.replace('../');return say(esc(why(e)),'<button class="btn p" onclick="boot()">جرّب تاني</button><a class="btn" href="../#menu">الإدارة القديمة</a>');}
+  sessionStorage.removeItem('alalmie_app_at');ready=true;const h=location.hash.slice(1);if(V[h])cur=h;try{history.replaceState({v:cur},'','#'+cur);}catch(e){}build();draw();
   papi('config').then(c=>{tg=!!c.telegram;if(cur==='set'&&!sheetOn)draw();}).catch(()=>{});pushGet().then(p=>{push=p;if(cur==='set'&&!sheetOn)draw();}).catch(()=>{push='no';});
   setInterval(()=>{if(!document.hidden)refresh();},30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});addEventListener('online',()=>refresh());
-  if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.type==='refresh')refresh();});
+  if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.type==='refresh'){if(!sheetOn)go('ord','new');refresh();}});
 }
 catalogSb.auth.onAuthStateChange(e=>{if(e==='SIGNED_OUT')location.replace('../');});
 boot();

@@ -32,20 +32,22 @@ self.addEventListener('fetch',e=>{
 });
 
 // ---------- "new order" push notifications (sent by the admin-push edge function) ----------
+// the server still sends the old command center's address; the new admin is the one to open
+const newAdmin=u=>!u||/\/cc\/$/.test(u)?self.location.origin+BASE+'app/#ord':u;
 self.addEventListener('push',e=>{
   let d={};
   try{d=e.data?e.data.json():{};}catch(_){d={body:e.data?e.data.text():''};}
   e.waitUntil(self.registration.showNotification(d.title||'🆕 طلب جديد',{
     body:d.body||'',icon:BASE+'icon-192.png',tag:d.tag||'order',renotify:true,requireInteraction:false,
-    vibrate:[200,100,200,100,300],dir:'rtl',lang:'ar',data:{url:d.url||(self.location.origin+BASE+'cc/')}
+    vibrate:[200,100,200,100,300],dir:'rtl',lang:'ar',data:{url:newAdmin(d.url)}
   }));
 });
 self.addEventListener('notificationclick',e=>{
   e.notification.close();
-  const target=(e.notification.data&&e.notification.data.url)||(self.location.origin+BASE+'cc/');
+  const target=newAdmin(e.notification.data&&e.notification.data.url);
   e.waitUntil((async()=>{
     const list=await self.clients.matchAll({type:'window',includeUncontrolled:true});
-    for(const c of list){if(c.url.includes('/cc/')){await c.focus();c.postMessage({type:'refresh'});return;}}
+    for(const c of list){if(c.url.includes(BASE+'app/')){await c.focus();c.postMessage({type:'refresh'});return;}}
     await self.clients.openWindow(target);
   })());
 });
