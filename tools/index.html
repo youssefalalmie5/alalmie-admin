@@ -67,6 +67,7 @@ ol.steps{padding-right:18px;color:var(--dim);font-size:13px;margin-top:8px}
 /* grid */
 .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;padding:14px 0 100px}
 @media(min-width:560px){.grid{grid-template-columns:repeat(3,1fr)}}
+@media(min-width:1000px){.wrap{max-width:1300px}.grid{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}}
 .card{position:relative;background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:14px 10px 12px;text-align:center;cursor:pointer;transition:opacity .2s,border-color .2s}
 .card.off{opacity:.45}
 .card.off .badge{background:rgba(239,68,68,.15);color:var(--bad)}

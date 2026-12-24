@@ -40,24 +40,7 @@ label.f{display:block;font-size:12px;color:var(--dim);margin:12px 0 5px}
 ol.steps{padding-right:18px;color:var(--dim);font-size:13px;margin-top:8px}
 .remember{display:flex;align-items:center;gap:8px;margin-top:14px;font-size:14px;cursor:pointer}
 .remember input{width:20px;height:20px;accent-color:var(--main)}
-/* hub */
-.hub{max-width:520px;margin:0 auto;padding:28px 18px calc(28px + env(safe-area-inset-bottom));min-height:100vh;display:flex;flex-direction:column}
-.hub-top{display:flex;align-items:center;gap:10px}
-.hub-top .who{flex:1}
-.hub-top .who b{display:block;font-size:18px}
 .icon-btn{width:42px;height:42px;border-radius:12px;background:var(--card2);border:1px solid var(--line);display:grid;place-items:center;font-size:18px}
-.tiles{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:34px}
-.tile{color:inherit;text-decoration:none;position:relative;aspect-ratio:1/1.05;border-radius:24px;background:var(--card);border:1.5px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:14px;text-align:center;transition:transform .15s,border-color .2s}
-.tile:active{transform:scale(.97)}
-.tile .em{font-size:52px;line-height:1}
-.tile b{font-size:19px}
-.tile span{font-size:12px;color:var(--dim)}
-.tile.tools{border-color:rgba(255,171,30,.4);background:linear-gradient(160deg,rgba(255,171,30,.12),var(--card) 60%)}
-.tile.orders{border-color:rgba(59,130,246,.45);background:linear-gradient(160deg,rgba(59,130,246,.14),var(--card) 60%)}
-.tile.cc{grid-column:1/-1;aspect-ratio:auto;min-height:150px;border-color:rgba(34,211,238,.45);background:linear-gradient(160deg,rgba(34,211,238,.14),rgba(168,85,247,.12) 50%,var(--card))}
-.tile.appearance{border-color:rgba(168,85,247,.4);background:linear-gradient(160deg,rgba(168,85,247,.12),var(--card) 60%)}
-.tile .lock{font-style:normal;font-size:12px;background:rgba(0,0,0,.45);border-radius:10px;padding:3px 10px;color:var(--dim)}
-.hub-note{margin-top:18px;text-align:center}
 .sheet{position:fixed;inset:0;z-index:50;background:var(--bg);overflow-y:auto;padding:16px}
 .sheet .in{max-width:520px;margin:0 auto}
 .sheet-hdr{display:flex;align-items:center;gap:10px;margin-bottom:12px}
@@ -121,22 +104,13 @@ ol.steps{padding-right:18px;color:var(--dim);font-size:13px;margin-top:8px}
   </form>
 </div>
 
-<!-- 3) two squares -->
-<div class="hidden" id="vHub">
-  <div class="hub">
-    <div class="hub-top">
-      <div class="who"><span class="muted">أهلاً</span><b id="hubUser"></b></div>
-      <button class="icon-btn" title="الأمان" onclick="openSecurity()">🔐</button>
-      <button class="icon-btn" title="خروج" onclick="signOutAll()">🚪</button>
-    </div>
-    <div class="tiles">
-      <a class="tile cc" href="app/"><div class="em">✨</div><b>الإدارة الجديدة</b><span>كل حاجة في مكان واحد: الطلبات والأسعار والمخزون والعملاء</span></a>
-      <a class="tile cc" href="cc/"><div class="em">⚡</div><b>مركز التحكم</b><span>الطلبات الجديدة وقبول الدفع وتنبيهات النهارده</span><i class="lock hidden" id="ccLock">🔒 يحتاج دخول الطلبات</i></a>
-      <a class="tile tools" href="tools/"><div class="em">🛠️</div><b>الإدارة</b><span>الأدوات والأسعار والباقات واللوجوهات</span></a>
-      <a class="tile orders" href="orders/" id="tileOrders"><div class="em">🧾</div><b>الطلبات</b><span>الطلبات والعملاء والاشتراكات</span><i class="lock hidden" id="ordersLock">🔒 يحتاج دخول</i></a>
-      <a class="tile appearance" href="appearance/"><div class="em">🎨</div><b>الواجهة</b><span>الألوان والخلفية والشكل والمعاينة</span></a>
-    </div>
-    <div class="hub-note muted" id="hubNote"></div>
+<!-- 3) signed in, but the orders server did not open -->
+<div class="screen hidden" id="vHub">
+  <div class="box" style="text-align:center">
+    <h1>الإدارة مش راضية تفتح</h1>
+    <div class="sub" id="hubNote"></div>
+    <button class="btn main block" style="margin-top:14px" onclick="location.reload()">جرّب تاني</button>
+    <button class="btn block" style="margin-top:6px" onclick="signOutAll()">خروج وادخل تاني</button>
   </div>
 </div>
 
@@ -163,13 +137,9 @@ function toast(m,bad){const t=$('toast');t.textContent=m;t.className='toast show
 function show(v){['vLogin','vEnroll','vMfa','vHub'].forEach(x=>$(x).classList.toggle('hidden',x!==v));}
 let enrollFactorId=null,enrollExtra=false,typed=false;
 
-// After login the new admin (app/) opens by itself. This page stays for logging in, plus two doors from its settings:
-//   #menu      the old admin's squares (remembered for this tab, so "back" in the old pages returns here)
-//   #security  the authenticator devices
-const OLD_KEY='alalmie_old_admin';                     // also read by cc/ and cleared by app/
+// After login the admin (app/) opens by itself. #security opens the authenticator devices, from the admin's settings.
 let secOnly=location.hash==='#security';
-if(location.hash==='#menu')sessionStorage.setItem(OLD_KEY,'1');
-const toApp=()=>!secOnly&&sessionStorage.getItem(OLD_KEY)!=='1'&&ordersUnlocked(ordersSession());
+const toApp=()=>!secOnly&&ordersUnlocked(ordersSession());
 function openApp(){
   // sent back here right after opening it = something is wrong with the session; show this page instead of looping
   if(Date.now()-(+sessionStorage.getItem('alalmie_app_at')||0)<8000)return false;
@@ -177,10 +147,11 @@ function openApp(){
 }
 function enter(){
   if(toApp()&&openApp())return;
-  if(!ordersSession()&&!typed&&!secOnly&&sessionStorage.getItem(OLD_KEY)!=='1'){ // orders session ended: one login renews both
+  if(secOnly){openSecurity();return;}
+  if(!ordersSession()&&!typed){ // orders session ended: one login renews both
     show('vLogin');$('lRemember').checked=rememberOn();$('lErr').textContent='الجلسة انتهت، ادخل تاني';return;
   }
-  showHub();if(secOnly)openSecurity();
+  showHub();
 }
 
 async function route(){
@@ -202,14 +173,8 @@ async function openOrders(){
   try{await ordersUnlock(s);localStorage.removeItem('alalmie_orders_fail');}catch(e){_saveOrdersFail(e);}
 }
 function showHub(){
-  const saved=ordersSession(),os=ordersUnlocked(saved)?saved:null;
-  $('ordersLock').classList.toggle('hidden',!!os);
-  $('ccLock').classList.toggle('hidden',!!os);
-  $('hubUser').textContent=(os&&os.username)||localStorage.getItem('alalmie_admin_user')||'';
-  const fail=os?null:ordersFailInfo();
-  $('ordersLock').textContent=os?'':'🔒 '+(fail?fail.reason:'يحتاج دخول');
-  $('hubNote').innerHTML=os?'':('لوحة الطلبات ما دخلتش تلقائي'+(fail?': <b>'+esc(fail.reason)+'</b>':'')+
-    '.<br>دوس على المربع وادخل بنفس البيانات'+(fail&&fail.detail?'<br><small style="direction:ltr;display:inline-block;opacity:.6">'+esc(fail.detail)+'</small>':''));
+  const fail=ordersFailInfo();
+  $('hubNote').innerHTML=fail?esc(fail.reason)+(fail.detail?'<br><small style="direction:ltr;display:inline-block;opacity:.6">'+esc(fail.detail)+'</small>':''):'سيرفر الطلبات ما ردّش.';
   show('vHub');
 }
 
@@ -253,7 +218,7 @@ $('eBtn').addEventListener('click',async()=>{
     const {error}=await catalogSb.auth.mfa.challengeAndVerify({factorId:enrollFactorId,code});
     if(error)throw error;
     toast('✓ تم ربط تطبيق المصادقة');
-    if(enrollExtra){showHub();openSecurity();}else await route();
+    if(enrollExtra){show('');openSecurity();}else await route();
   }catch(err){$('eErr').textContent='الكود غلط أو انتهى — جرّب الكود الجديد';}
   $('eBtn').disabled=false;
 });
@@ -301,7 +266,7 @@ async function removeFactor(id){
 }
 async function signOutAll(){
   await signOutEverything();closeSecurity(true);
-  secOnly=false;sessionStorage.removeItem(OLD_KEY);sessionStorage.removeItem('alalmie_app_at');
+  secOnly=false;sessionStorage.removeItem('alalmie_app_at');
   try{history.replaceState(null,'',location.pathname);}catch(e){}
   show('vLogin');
 }
