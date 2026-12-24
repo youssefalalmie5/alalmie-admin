@@ -81,6 +81,34 @@ function ordersFailInfo(){try{return JSON.parse(localStorage.getItem('alalmie_or
 function ordersSession(){
   try{const rem=localStorage.getItem(REMEMBER_KEY)==='1';const raw=(rem?localStorage:sessionStorage).getItem('alalmie_admin_session');const s=JSON.parse(raw||'null');return s&&s.access_token?s:null;}catch(e){return null;}
 }
+// ---------- one authenticator code for both servers ----------
+// The code is entered once, for the catalog project. The orders server does not take the page's word for it: its
+// admin-code function asks the catalog server whether this sign-in really carries the code, then opens the orders
+// admin for this one session. Password alone opens nothing.
+function _claims(t){try{return JSON.parse(atob(t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')))||{};}catch(e){return {};}}
+function ordersUnlocked(s){return !!(s&&s.coded)&&s.coded===_claims(s.access_token).session_id;}
+function saveOrdersSession(s){
+  localStorage.removeItem('alalmie_admin_session');sessionStorage.removeItem('alalmie_admin_session');
+  // same rule as ordersSession(): '1' = this device is remembered
+  (localStorage.getItem(REMEMBER_KEY)==='1'?localStorage:sessionStorage).setItem('alalmie_admin_session',JSON.stringify(s));
+}
+// -> the opened session, or null when the code was not entered on this device yet (the main screen asks for it)
+async function ordersUnlock(s){
+  const {data:{session:cs}}=await catalogSb.auth.getSession();
+  if(!cs||_claims(cs.access_token).aal!=='aal2')return null;
+  if((_claims(s.access_token).exp||0)*1000-Date.now()<60e3){
+    const f=await _ordersFetch(ORDERS_URL+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:ORDERS_KEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:s.refresh_token})});
+    if(!f.r.ok||!f.data.access_token){
+      if(f.r.status<500){localStorage.removeItem('alalmie_admin_session');sessionStorage.removeItem('alalmie_admin_session');}
+      throw _ordersErr('جلسة الطلبات انتهت، ادخل تاني',JSON.stringify(f.data).slice(0,160));
+    }
+    s={...s,access_token:f.data.access_token,refresh_token:f.data.refresh_token||s.refresh_token};saveOrdersSession(s);
+  }
+  const x=await _ordersFetch(ORDERS_URL+'/functions/v1/admin-code',{method:'POST',headers:{apikey:ORDERS_KEY,'Content-Type':'application/json',Authorization:'Bearer '+s.access_token},body:JSON.stringify({catalog_token:cs.access_token})});
+  if(!x.r.ok||!x.data.ok)throw _ordersErr(x.data.error==='forbidden'?'الحساب ده مش أدمن في لوحة الطلبات':'سيرفر الطلبات ما قبلش الكود ('+x.r.status+')',JSON.stringify(x.data).slice(0,160));
+  s={...s,coded:_claims(s.access_token).session_id};saveOrdersSession(s);
+  return s;
+}
 async function signOutEverything(){
   const os=ordersSession();
   if(os)fetch(ORDERS_URL+'/auth/v1/logout',{method:'POST',headers:{apikey:ORDERS_KEY,Authorization:'Bearer '+os.access_token}}).catch(()=>{});

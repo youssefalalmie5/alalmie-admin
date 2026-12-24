@@ -322,7 +322,10 @@ async function apiCall(payload,token){
   if(token)h.Authorization='Bearer '+token;
   const r=await fetch(API,{method:'POST',headers:h,body:JSON.stringify(payload)});
   const d=await r.json().catch(()=>({}));
-  if(!r.ok)throw new Error(d.error||'خطأ في الاتصال');
+  if(!r.ok){
+    if(d.error==='code_required'){delete session.coded;saveOrdersSession(session);location.replace('../');}
+    throw new Error(d.error||'خطأ في الاتصال');
+  }
   return d;
 }
 async function restGet(path,token){
@@ -366,7 +369,7 @@ async function doLogin(e){
     const adminFlag=await restGet('customer_admins?user_id=eq.'+encodeURIComponent(user.id)+'&select=user_id',data.access_token);
     if(!adminFlag.length){session=null;throw new Error('هذا الحساب ليس مشرفًا. الدخول مسموح للمشرفين فقط.');}
     saveSession(!!$('loginRemember')?.checked);
-    await initApp();
+    await openApp();btn.disabled=false;
   }catch(err){$('loginErr').textContent=err.message;btn.disabled=false;}
 }
 function ordersExpired(){
@@ -405,6 +408,15 @@ async function refreshData(){
 }
 
 /* ── Init ── */
+// the orders server answers only after it has checked the authenticator code
+async function openApp(){
+  if(!ordersUnlocked(session)){
+    const s=await ordersUnlock(session);
+    if(!s){location.replace('../');return;}            // code not entered on this device yet: the main screen asks for it
+    session=s;
+  }
+  await initApp();
+}
 async function initApp(){
   $('loginScreen').style.display='none';$('appShell').classList.add('on');
   $('sbUser').textContent=session.username;
@@ -568,7 +580,8 @@ async function createSub(){const res=$('subResult');try{const token=await getTok
 let forgotEmail='',forgotOtp=false;
 function showForgot(){
   forgotOtp=false;forgotEmail='';
-  const card=document.querySelector('.login-card');
+  // the login card is itself a <form>, and a browser drops a form placed inside a form: use a plain box here
+  const old=document.querySelector('.login-card'),card=document.createElement('div');card.className='login-card';old.replaceWith(card);
   card.innerHTML='<div class="login-icon">🔑</div><div class="login-title">استعادة كلمة السر</div><div class="login-sub">هنبعتلك رمز على بريدك</div>'
     +'<form onsubmit="submitForgot(event)" id="forgotForm"><div class="field"><input id="forgotEmail" type="email" placeholder="البريد الإلكتروني" required></div>'
     +'<button type="submit" class="btn-primary">إرسال الرمز</button></form>'
@@ -590,7 +603,7 @@ async function submitForgot(e){
     try{
       const vr=await fetch(SB_URL+'/auth/v1/verify',{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({type:'recovery',email:forgotEmail,token:code})});
       const vd=await vr.json().catch(()=>({}));if(!vr.ok||!vd.access_token)throw new Error('الكود غير صحيح أو منتهي.');
-      const ur=await fetch(SB_URL+'/auth/v1/user',{method:'PATCH',headers:{apikey:SB_KEY,'Content-Type':'application/json',Authorization:'Bearer '+vd.access_token},body:JSON.stringify({password:np})});
+      const ur=await fetch(SB_URL+'/auth/v1/user',{method:'PUT',headers:{apikey:SB_KEY,'Content-Type':'application/json',Authorization:'Bearer '+vd.access_token},body:JSON.stringify({password:np})});
       if(!ur.ok)throw new Error('تعذر تغيير كلمة السر.');
       $('loginNote').textContent='تم تغيير كلمة السر. جارٍ التحويل...';$('loginErr').textContent='';
       setTimeout(()=>location.reload(),1500);
@@ -610,7 +623,7 @@ window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();def
 setTimeout(function(){if(!isInstallDismissed()&&!window.matchMedia('(display-mode: standalone)').matches)$('adminInstallBanner').style.display='flex';},3000);
 
 /* ── Boot ── */
-loadSession();if(session)initApp();
+loadSession();if(session)openApp().catch(e=>{session=null;$('loginErr').textContent=e.message;});
 </script>
 <div id="adminInstallBanner" style="display:none;position:fixed;bottom:0;left:0;right:0;z-index:9999;background:linear-gradient(135deg,#0c1222,#1a1a3e);border-top:1px solid rgba(59,130,246,0.3);padding:14px 16px;align-items:center;gap:12px;animation:slideUp .3s ease-out">
   <div style="width:44px;height:44px;border-radius:12px;background:rgba(59,130,246,0.2);display:grid;place-items:center;flex-shrink:0"><svg viewBox="0 0 24 24" width="24" height="24" fill="#3b82f6"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></div>

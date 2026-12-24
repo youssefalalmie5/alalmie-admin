@@ -336,6 +336,7 @@ async function restGet(path){
 async function apiCall(payload){
   const r=await authFetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
   const d=await r.json().catch(()=>({}));
+  if(d.error==='code_required'){delete session.coded;saveOrdersSession(session);location.replace('../');}
   if(!r.ok)throw new Error(d.error==='forbidden'?'الحساب ده مش أدمن':d.error||('خطأ '+r.status));
   return d;
 }
@@ -762,7 +763,7 @@ function mntCard(){
   if(!MNT)return '<div class="pushcard glass mnt-card"><div class="pc-h">⏸️ إيقاف الموقع للتحديث</div><small>جاري التحميل…</small></div>';
   const since=MNT.updated_at?' '+ago(Date.parse(MNT.updated_at)):'';
   return MNT.maintenance
-    ?`<div class="pushcard glass mnt-card off"><div class="pc-h">🔴 الموقع موقوف للعملاء${esc(since)}</div><small>العملاء شايفين "جاري تحديث البيانات" ومحدش يقدر يطلب. حسابك (youssefalalmie) شايف الموقع ويطلب عادي.</small><button class="b3d ok" id="mntBtn" onclick="setMnt(false)">▶️ رجّع الموقع</button></div>`
+    ?`<div class="pushcard glass mnt-card off"><div class="pc-h">🔴 الموقع موقوف للعملاء${esc(since)}</div><small>العملاء شايفين "جاري تحديث البيانات" ومحدش يقدر يطلب. حسابك إنت شايف الموقع ويطلب عادي.</small><button class="b3d ok" id="mntBtn" onclick="setMnt(false)">▶️ رجّع الموقع</button></div>`
     :`<div class="pushcard glass mnt-card"><div class="pc-h">🟢 الموقع شغال للعملاء</div><small>لو هتعمل تحديث، وقّف الموقع: العملاء هيشوفوا شاشة "جاري تحديث البيانات" والطلبات هتقف لحد ما ترجّعه.</small><button class="b3d bad" id="mntBtn" onclick="setMnt(true)">⏸️ إيقاف الموقع للتحديث</button></div>`;
 }
 async function setMnt(on){
@@ -1001,6 +1002,11 @@ async function boot(){
   const authP=catalogOk();
   if(!session){if(!await authP){location.replace('../');return;}
     bootMsg('لوحة الطلبات مش داخلة على الجهاز ده.<br><a href="../" style="color:var(--neon);font-weight:800">ارجع للرئيسية ودوس على مربع الطلبات</a>');return;}
+  if(!ordersUnlocked(session)){
+    if(!await authP){location.replace('../');return;}
+    try{session=await ordersUnlock(session);}catch(e){bootMsg(esc(e.message)+'<br><a href="../" style="color:var(--neon);font-weight:800">ارجع للرئيسية</a>');return;}
+    if(!session){location.replace('../');return;}
+  }
   const ordP=fetchAllOrders();ordP.catch(()=>{});
   if(!await authP){location.replace('../');return;}
   $('hiName').textContent=session.username||localStorage.getItem('alalmie_admin_user')||'';

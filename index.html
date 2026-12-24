@@ -125,7 +125,7 @@ ol.steps{padding-right:18px;color:var(--dim);font-size:13px;margin-top:8px}
 <div class="hidden" id="vHub">
   <div class="hub">
     <div class="hub-top">
-      <div class="who"><span class="muted">أهلاً</span><b id="hubUser">youssefalalmie</b></div>
+      <div class="who"><span class="muted">أهلاً</span><b id="hubUser"></b></div>
       <button class="icon-btn" title="الأمان" onclick="openSecurity()">🔐</button>
       <button class="icon-btn" title="خروج" onclick="signOutAll()">🚪</button>
     </div>
@@ -167,12 +167,21 @@ async function route(){
   if(!session){show('vLogin');$('lRemember').checked=rememberOn();return;}
   const {data:aal,error}=await catalogSb.auth.mfa.getAuthenticatorAssuranceLevel();
   if(error){await catalogSb.auth.signOut();show('vLogin');return;}
-  if(aal.currentLevel==='aal2'){showHub();return;}
+  if(aal.currentLevel==='aal2'){await openOrders();showHub();return;}
   if(aal.nextLevel==='aal2'){show('vMfa');setTimeout(()=>$('mCode').focus(),50);return;}
   startEnroll(false);
 }
+// the same code opens the orders server too; nothing to type here
+async function openOrders(){
+  const s=ordersSession();if(!s)return;
+  if(ordersUnlocked(s)){                               // already open: re-check in the background, without waiting
+    if(_claims(s.access_token).exp*1000-Date.now()>300e3)ordersUnlock(s).catch(()=>{});
+    return;
+  }
+  try{await ordersUnlock(s);localStorage.removeItem('alalmie_orders_fail');}catch(e){_saveOrdersFail(e);}
+}
 function showHub(){
-  const os=ordersSession();
+  const saved=ordersSession(),os=ordersUnlocked(saved)?saved:null;
   $('ordersLock').classList.toggle('hidden',!!os);
   $('ccLock').classList.toggle('hidden',!!os);
   $('hubUser').textContent=(os&&os.username)||localStorage.getItem('alalmie_admin_user')||'';
