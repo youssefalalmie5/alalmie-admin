@@ -20,7 +20,7 @@ const I={truck:'<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7.5" cy="1
 const ic=n=>'<svg class="i" viewBox="0 0 24 24" aria-hidden="true">'+I[n]+'</svg>';
 
 // ---------- state ----------
-const S={orders:[],custs:[],pays:[],phones:[],stock:[],codes:[],set:null,mnt:null,sup:null,cats:[],tools:[],plans:[],offers:[]};
+const S={orders:[],custs:[],pays:[],tops:[],phones:[],stock:[],codes:[],set:null,mnt:null,sup:null,cats:[],tools:[],plans:[],offers:[]};
 let RAW=new Map(),maxUp='',byId={},cur='home',oseg='new',tseg='price',pseg='all',oq='',tq='',pq='',oLim=30,online=true,ready=false,tg=null,push=null;
 const RATE_KEY='alalmie_usd_rate';
 const rate=()=>Number(localStorage.getItem(RATE_KEY))||56;
@@ -31,7 +31,7 @@ const SEG={new:['pending'],work:['paid','processing'],done:['completed'],off:['c
 const SOLD=['paid','processing','completed'];
 
 // ---------- server ----------
-const E={forbidden:'الحساب ده مش أدمن',code_required:'ادخل بكود جوجل الأول',no_stock:'مفيش بيانات جاهزة للباقة دي في المخزون',invalid_state:'حالة الطلب اتغيّرت، حدّث الصفحة',payment_handled:'التحويل ده اتأكد أو اتشال قبل كده',order_not_pending:'الطلب مبقاش مستني دفع',order_not_found:'الطلب مش موجود',balance_insufficient:'الرصيد مش مكفي للخصم ده',customer_not_found:'العميل مش موجود',update_failed:'السيرفر ما حفظش، جرّب تاني',telegram_not_linked:'اربط تليجرام الأول',supplier_down:'موقع المورد مش بيرد دلوقتي، جرّب بعد شوية',supplier_no_ref:'الطلب ده مالوش رقم عند المورد نسأل عنه'};
+const E={forbidden:'الحساب ده مش أدمن',code_required:'ادخل بكود جوجل الأول',no_stock:'مفيش بيانات جاهزة للباقة دي في المخزون',invalid_state:'حالة الطلب اتغيّرت، حدّث الصفحة',payment_handled:'التحويل ده اتأكد أو اتشال قبل كده',order_not_pending:'الطلب مبقاش مستني دفع',order_not_found:'الطلب مش موجود',balance_insufficient:'الرصيد مش مكفي للخصم ده',customer_not_found:'العميل مش موجود',update_failed:'السيرفر ما حفظش، جرّب تاني',telegram_not_linked:'اربط تليجرام الأول',supplier_down:'موقع المورد مش بيرد دلوقتي، جرّب بعد شوية',supplier_no_ref:'الطلب ده مالوش رقم عند المورد نسأل عنه',topup_done:'الشحن ده خلص قبل كده، حدّث الصفحة',invalid_amount:'المبلغ مش صحيح'};
 function why(e){const m=String(e&&(e.reason||e.message)||e);for(const k in E)if(m.includes(k))return E[k];if(/duplicate|23505/i.test(m))return 'موجود قبل كده';if(/fetch|network|Failed to/i.test(m))return 'مفيش اتصال بالنت';if(/row-level|permission|JWT|42501/i.test(m))return 'الجلسة انتهت، ادخل تاني';return m;}
 const q=async p=>{const {data,error}=await p;if(error)throw error;return data;};
 const odb=t=>ordersSb().from(t),rpc=(f,a)=>q(ordersSb().rpc(f,a||{}));
@@ -53,9 +53,9 @@ async function loadOrders(all){
 function merge(rows){rows.forEach(r=>{RAW.set(r.order_id,r);const u=r.updated_at||r.created_at;if(!maxUp||Date.parse(u)>Date.parse(maxUp))maxUp=u;});}
 async function loadMoney(){
   const since=new Date(Date.now()-14*864e5).toISOString();
-  const [a,b,c,d]=await Promise.all([q(odb('payment_inbox').select('id,wallet,kind,source,raw,amount,sender,ref,received_at,status,order_id,auto').gte('received_at',since).order('received_at',{ascending:false}).limit(300)),
-    q(odb('payment_devices').select('id,name,created_at,last_seen_at,revoked_at').order('created_at',{ascending:false})),q(odb('store_settings').select('*').eq('id',1).single()),q(odb('site_status').select('maintenance,updated_at').eq('id',1).single())]);
-  S.pays=a;S.phones=b.filter(x=>!x.revoked_at);S.set=c;S.mnt=d;
+  const [a,b,c,d,e]=await Promise.all([q(odb('payment_inbox').select('id,wallet,kind,source,raw,amount,sender,ref,received_at,status,order_id,auto').gte('received_at',since).order('received_at',{ascending:false}).limit(300)),
+    q(odb('payment_devices').select('id,name,created_at,last_seen_at,revoked_at').order('created_at',{ascending:false})),q(odb('store_settings').select('*').eq('id',1).single()),q(odb('site_status').select('maintenance,updated_at').eq('id',1).single()),q(odb('balance_topups').select('*').order('created_at',{ascending:false}).limit(300))]);
+  S.tops=e;S.pays=a;S.phones=b.filter(x=>!x.revoked_at);S.set=c;S.mnt=d;
 }
 const loadCat=async()=>{S.cat=(await rpc('admin_supplier_catalog',{})).map(([id,tool,sec,ar,cost,price,own,hide,show,ok,linked,many,min,name])=>({id,tool,sec,ar,cost,price,own,hide,show,ok,linked,many,min,name,q:norm(tool+' '+ar+' '+name+' '+id)}));};
 async function loadSup(){
@@ -83,7 +83,7 @@ function build(){
     const o={id:r.order_id,r,tool:r.tool,t:tm[norm(r.tool)]||null,plan:r.plan||r.duration||'',price:Number(r.price)||0,bal:Number(r.balance_used)||0,status:r.status,at:Date.parse(r.created_at),up:Date.parse(r.updated_at||r.created_at),
       cust:c?c.username:'ضيف',c,phone:waNum(c&&c.whatsapp)||waNum(phone),tgl:!!(c&&c.telegram_chat_id),dup:null,pic:null,pm:null};
     byId[o.id]=o;return o;});
-  marks();match();
+  marks();match();topMatch();
 }
 function marks(){
   const key=v=>{const d=digits10(v);return d.length===10?d:norm(v);},seen={};
@@ -111,6 +111,17 @@ function match(){
     pairs.push([(sm?10:0)+(w===p.wallet?2:0)-Math.abs(at-o.at)/36e7,p,o,sm]);}));
   const up=new Set();pairs.sort((x,y)=>y[0]-x[0]).forEach(([,p,o,sm])=>{if(up.has(p.id)||o.pm)return;up.add(p.id);o.pm={p,strong:sm};});
 }
+// a top-up and the transfer that looks like it. "ok" = same sender, same amount, and nothing else could own that transfer.
+function topMatch(){
+  const cm=Object.fromEntries(S.custs.map(c=>[c.user_id,c])),near=(p,at)=>{const d=Date.parse(p.received_at);return d>=at-216e5&&d<=at+1728e5;},own={};
+  S.orders.forEach(o=>{if(o.pm&&o.pm.strong)own[o.pm.p.id]=o;});
+  S.tops.forEach(t=>{t.c=cm[t.customer_id]||{username:'؟',user_id:t.customer_id,balance:0};t.at=Date.parse(t.created_at);t.pm=null;
+    if(t.status==='paid')return;
+    const L=newPays().filter(p=>near(p,t.at)&&(p.wallet===t.method||p.wallet==='unknown')).map(p=>({p,same:sameSender(p,{r:{sender:t.sender}}),eq:Math.abs(p.amount-t.amount)<.01})).filter(x=>x.same||x.eq);
+    t.pm=L.sort((a,b)=>(b.same*2+b.eq)-(a.same*2+a.eq)||Math.abs(Date.parse(a.p.received_at)-t.at)-Math.abs(Date.parse(b.p.received_at)-t.at))[0]||null;});
+  S.tops.forEach(t=>{if(t.pm){t.pm.clash=own[t.pm.p.id]||S.tops.find(x=>x!==t&&x.status==='pending'&&x.pm&&x.pm.p===t.pm.p&&x.pm.same&&x.pm.eq)||null;t.ok=t.pm.same&&t.pm.eq&&!t.pm.clash;}else t.ok=false;});
+}
+const topOpen=()=>S.tops.filter(t=>t.status==='pending');
 const newPays=()=>S.pays.filter(p=>p.status==='new'&&p.kind==='in'&&!p.dupOf&&!(p.twin&&p.twin.status!=='new'));
 const stockFor=(tool,...pl)=>{const w=pl.map(norm);return S.stock.filter(s=>s.status==='available'&&norm(s.tool)===norm(tool)&&w.includes(norm(s.plan)));};
 const stockOf=o=>stockFor(o.tool,o.plan,o.r.duration);
@@ -164,6 +175,7 @@ function home(){
   const pend=S.orders.filter(o=>o.status==='pending'),work=S.orders.filter(o=>SEG.work.includes(o.status)),hand=work.filter(o=>!supOf(o)),Q=[];
   const nm=o=>bd(o.tool)+' · '+esc(o.plan);
   pend.filter(o=>o.pm&&o.pm.strong).forEach(o=>Q.push(['ok','cash','وصل تحويل '+egp(o.pm.p.amount)+' من '+bd(o.cust),nm(o)+' · نفس الرقم والمبلغ','أكّد الدفع','pay(\''+o.id+'\',this)',1,'det(\''+o.id+'\')']));
+  topOpen().filter(t=>t.pm||Date.now()-t.at>6e5).slice(0,5).forEach(t=>Q.push([t.ok?'ok':'wn','cash','شحن رصيد '+egp(t.amount)+' من '+bd(t.c.username),topWhy(t),t.ok?'أضفه':'راجعه','topS(\''+t.id+'\')',t.ok?1:0,'topS(\''+t.id+'\')']));
   const rest=pend.filter(o=>!(o.pm&&o.pm.strong));
   rest.slice(0,4).forEach(o=>Q.push(['wn','ord','طلب '+(o.r.remote?'خدمة عن بُعد':'جديد')+' من '+bd(o.cust),nm(o)+(o.price?' · '+egp(o.price):'')+(o.pm?' · وصل تحويل بنفس المبلغ':o.r.proof_url?' · معاه صورة تحويل':''),'راجعه','det(\''+o.id+'\')',0,'det(\''+o.id+'\')']));
   if(rest.length>4)Q.push(['wn','ord','كمان '+cnt(rest.length-4,'طلب جديد','طلبين جداد','طلبات جديدة','طلب جديد'),'مستنيين مراجعة','شوفهم','go(\'ord\',\'new\')']);
@@ -217,6 +229,7 @@ function det(id){
 }
 // WhatsApp texts; customers linked to Telegram already got the message from the bot
 function waText(o,k){
+  if(o.msg)return o.msg;
   const hi='أهلاً'+(o.c?' '+o.cust:'')+' 👋\n',t='🛠️ '+o.tool+' — '+o.plan,d=o.r.delivery;
   if(k==='paid')return hi+'تم تأكيد الدفع لطلبك رقم '+o.id+' ✅\n'+t+(o.price?'\n💰 '+fmt(o.price)+' ج.م':'')+'\nجاري التنفيذ دلوقتي، وهنبلغك أول ما يخلص.\nالعالمي Store';
   if(k==='closed')return hi+'طلبك رقم '+o.id+(o.status==='refunded'?' اترد':' اتلغى')+'\n'+t+(o.r.close_reason?'\nالسبب: '+o.r.close_reason:'')+'\nلو فيه غلط ابعتلنا وهنراجعه.\nالعالمي Store';
@@ -384,18 +397,57 @@ function autoMore(){const s=S.set;sheet('<h3>ضبط اللي يشتغل لوحد
 }
 function settings(){const n=newPays().length,seen=Math.max(0,...S.phones.map(p=>p.last_seen_at?Date.parse(p.last_seen_at):0)),lk=(i,t,s,c)=>row(i,'',t,s,'<span class="dim">'+ic('go')+'</span>',c);
   return head('الإعدادات')+'<div class="two"><section class="sec first"><div class="h"><h2>يشتغل لوحده</h2><button class="lnk" onclick="autoMore()">ضبط</button></div><div class="card">'+Object.entries(AUTO).map(([k,a])=>row(a[0],'ac',a[1],a[2](S.set),sw(S.set[k],'auto(\''+k+'\')',a[1]))).join('')+'</div><div class="h sec"><h2>المتجر</h2></div>'+storeCard()+'</section><section class="sec first"><div class="h"><h2>الربط والأمان</h2></div><div class="card">'+
-   lk('cash','التحويلات الواصلة',n?cnt(n,'تحويل محدش راجعه','تحويلين محدش راجعهم','تحويلات محدش راجعها','تحويل محدش راجعه'):'كله متراجع','money()')+lk('phone','موبايل استقبال التحويلات',S.phones.length?cnt(S.phones.length,'موبايل مربوط','موبايلين مربوطين','موبايلات مربوطة','موبايل مربوط')+(seen?' · آخر اتصال '+ago(seen):''):'مفيش موبايل مربوط','phones()')+
+   lk('cash','التحويلات الواصلة',n?cnt(n,'تحويل محدش راجعه','تحويلين محدش راجعهم','تحويلات محدش راجعها','تحويل محدش راجعه'):'كله متراجع','money()')+lk('cash','شحن الرصيد',(S.set.topup_on?'مفتوح للعملاء':'مقفول عن العملاء')+(topOpen().length?' · '+cnt(topOpen().length,'طلب مستني','طلبين مستنيين','طلبات مستنية','طلب مستني'):''),'go(\'top\')')+lk('phone','موبايل استقبال التحويلات',S.phones.length?cnt(S.phones.length,'موبايل مربوط','موبايلين مربوطين','موبايلات مربوطة','موبايل مربوط')+(seen?' · آخر اتصال '+ago(seen):''):'مفيش موبايل مربوط','phones()')+
    (S.sup?lk('truck','المورد','الشراء التلقائي '+(S.sup.set.enabled?'شغال':'مقفول')+(S.sup.set.balance==null?'':' · الرصيد '+fmt(S.sup.set.balance)+' ج'),'go(\'sup\')'):'')+
    lk('chat','بوت تليجرام',tg==null?'بنشوف…':tg?'مربوط':'مش مربوط','tgs()')+lk('bell','إشعارات الطلبات',{on:'شغالة على الجهاز ده',off:'مقفولة على الجهاز ده',denied:'مقفولة من إعدادات المتصفح',no:'المتصفح ده مش بيدعمها',ios:'ضيف الإدارة للشاشة الرئيسية الأول'}[push]||'بنشوف…','pushT()')+
    lk('paint','شكل المتجر','الألوان والخلفية','location.href=\'../appearance/\'')+lk('lock','الأمان','أجهزة كود جوجل','location.href=\'../#security\'')+lk('out','خروج','من الجهاز ده','bye()')+'</div></section></div>';}
 function bye(){ask('تخرج من الإدارة؟','هتحتاج الباسورد وكود جوجل عشان تدخل تاني.','خروج',async()=>{await signOutEverything();location.replace('../');},1);}
 function money(){const L=newPays(),old=L.filter(p=>Date.parse(p.received_at)<Date.now()-2*864e5).length;
-  sheet('<h3>التحويلات الواصلة</h3><p class="dim sm">اللي محدش راجعها، آخر 14 يوم</p>'+(old?'<button class="btn w mt" onclick="arch(this)">تجاهل القديمة (أقدم من يومين)</button>':'')+'<div class="card mt">'+(L.slice(0,40).map(p=>{const o=S.orders.find(x=>x.pm&&x.pm.p.id===p.id);return '<div class="pay"><div class="pair"><b>'+egp(p.amount)+'</b><span class="dim sm">'+ago(Date.parse(p.received_at))+'</span></div><small class="dim">'+wname[p.wallet]+(p.sender?' · '+bd(p.sender):'')+'</small><div class="g2">'+(o?'<button class="btn p" onclick="pay(\''+o.id+'\',this)">طلب '+bd(o.cust)+'، أكّد</button>':'<button class="btn" onclick="link_(\''+p.id+'\')">اربطه بطلب</button>')+'<button class="btn" onclick="skip(\''+p.id+'\',this)">مش طلب</button></div></div>';}).join('')||'<div class="row dim">كل التحويلات متراجعة</div>')+'</div>');}
+  sheet('<h3>التحويلات الواصلة</h3><p class="dim sm">اللي محدش راجعها، آخر 14 يوم</p>'+(old?'<button class="btn w mt" onclick="arch(this)">تجاهل القديمة (أقدم من يومين)</button>':'')+'<div class="card mt">'+(L.slice(0,40).map(p=>{const o=S.orders.find(x=>x.pm&&x.pm.p.id===p.id),t=!o&&topOpen().find(x=>x.pm&&x.pm.p.id===p.id);return '<div class="pay"><div class="pair"><b>'+egp(p.amount)+'</b><span class="dim sm">'+ago(Date.parse(p.received_at))+'</span></div><small class="dim">'+wname[p.wallet]+(p.sender?' · '+bd(p.sender):'')+'</small><div class="g2">'+(o?'<button class="btn p" onclick="pay(\''+o.id+'\',this)">طلب '+bd(o.cust)+'، أكّد</button>':t?'<button class="btn p" onclick="topS(\''+t.id+'\')">شحن رصيد '+bd(t.c.username)+'</button>':'<button class="btn" onclick="link_(\''+p.id+'\')">اربطه بطلب</button>')+'<button class="btn" onclick="skip(\''+p.id+'\',this)">مش طلب</button></div></div>';}).join('')||'<div class="row dim">كل التحويلات متراجعة</div>')+'</div>');}
 function arch(b){run(b,async()=>{const n=await rpc('admin_archive_payments',{p_before:new Date(Date.now()-2*864e5).toISOString()});await loadMoney();build();toast('اتشال '+n+' من القايمة');money();});}
 function skip(id,b){run(b,async()=>{const p=S.pays.find(x=>x.id===id);await rpc('admin_set_payment_status',{p_inbox:id,p_status:'ignored'});p.status='ignored';if(p.twin&&p.twin.status==='new'){p.twin.status='ignored';rpc('admin_set_payment_status',{p_inbox:p.twin.id,p_status:'ignored'}).catch(()=>{});}build();toast('اتشال من القايمة');money();});}
 function link_(id){const p=S.pays.find(x=>x.id===id),L=S.orders.filter(o=>o.status==='pending'&&o.price>0).sort((a,b)=>Math.abs(a.price-a.bal-p.amount)-Math.abs(b.price-b.bal-p.amount)).slice(0,15);
   sheet('<h3>تحويل '+egp(p.amount)+' لأنهي طلب؟</h3><div class="card mt">'+(L.map(o=>'<button class="row" onclick="linkGo(\''+id+'\',\''+o.id+'\')">'+logo(o.t,o.tool)+'<span class="m"><b>'+bd(o.tool)+' · '+egp(o.price-o.bal)+'</b><small>'+bd(o.cust)+' · '+ago(o.at)+'</small></span></button>').join('')||'<div class="row dim">مفيش طلبات مستنية دفع</div>')+'</div><button class="btn w mt" onclick="money()">رجوع</button>');}
 function linkGo(pid,oid){const p=S.pays.find(x=>x.id===pid),o=byId[oid],df=Math.abs(o.price-o.bal-p.amount)>.5;ask('تأكّد دفع الطلب؟',(df?'المبلغ مختلف: وصل '+fmt(p.amount)+' والمطلوب '+fmt(o.price-o.bal)+' ج.\n':'')+'الطلب هيتحوّل لمدفوع والعميل هيوصله تأكيد.','أكّد',async()=>{await rpc('admin_confirm_payment',{p_inbox:pid,p_order:oid});p.status='confirmed';tell(local(o,{status:'paid'}),'paid','الدفع اتأكد');});}
+// ---------- balance top-ups ----------
+let topSeg='new';
+const TS={pending:['مستني','wn'],paid:['اتضاف','ok'],rejected:['اترفض','bad'],cancelled:['العميل لغاه',''],expired:['انتهى وقته','']};
+function topWhy(t){const m=t.pm;if(!m)return wname[t.method]+' · لسه ما وصلش تحويل';
+  if(t.ok)return 'التحويل وصل · نفس الرقم والمبلغ';if(m.clash)return 'وصل تحويل، بس فيه طلب تاني بنفس الرقم والمبلغ';
+  return m.same?'وصل '+egp(m.p.amount)+' من نفس الرقم، والمبلغ مختلف':'وصل نفس المبلغ من رقم مختلف';}
+function tops(){
+  const W=topOpen(),D=S.tops.filter(t=>t.status!=='pending'),L=topSeg==='new'?W:D,on=S.set.topup_on,sum=S.tops.filter(t=>t.status==='paid'&&new Date(t.handled_at).toDateString()===new Date().toDateString()).reduce((n,t)=>n+Number(t.credited),0);
+  return head('شحن الرصيد')+'<div class="card">'+row('cash',on?'ok':'','الشحن من الموقع '+(on?'مفتوح':'مقفول'),'من '+fmt(S.set.topup_min)+' لـ '+fmt(S.set.topup_max)+' ج · فودافون كاش وإنستاباي',sw(on,'topSw()','الشحن من الموقع'))+(sum?'<div class="row dim sm">اتضاف النهارده '+egp(sum)+'</div>':'')+'</div>'+
+   (on&&!S.set.auto_confirm?'<div class="note">«تأكيد الدفع لوحده» مقفول، فكل شحن هيستنى موافقتك.</div>':'')+
+   '<div class="seg mt">'+[['new','مستنيين',W.length],['old','خلصوا',null]].map(([k,l,n])=>'<button aria-pressed="'+(topSeg===k)+'" onclick="topSeg=\''+k+'\';draw()">'+l+(n!=null?' <span class="num">'+n+'</span>':'')+'</button>').join('')+'</div>'+
+   (L.length?'<div class="card">'+L.slice(0,60).map(t=>'<button class="row" onclick="topS(\''+t.id+'\')"><span class="ic '+(t.status==='pending'?t.ok?'ok':'wn':TS[t.status][1])+'">'+ic('cash')+'</span><span class="m"><b>'+egp(t.status==='paid'?t.credited:t.amount)+' · '+bd(t.c.username)+'</b><small>'+(t.status==='pending'?topWhy(t):(t.auto?'لوحده · ':'')+wname[t.method])+' · '+ago(t.at)+'</small></span><span class="pill '+TS[t.status][1]+'">'+TS[t.status][0]+'</span></button>').join('')+'</div>':empty(topSeg==='new'?'مفيش شحن مستني':'لسه مفيش شحن خلص',topSeg==='new'?'اللي رسالته بتوصل ومطابقة بيتضاف لوحده':''));
+}
+function topSw(){const on=!S.set.topup_on,f=async()=>{await setAuto({topup_on:on});toast('الشحن من الموقع '+(on?'اتفتح':'اتقفل'));sheetOn?shut():draw();};
+  if(on)ask('تفتح شحن الرصيد للعملاء؟','أي عميل مسجّل هيقدر يشحن من '+fmt(S.set.topup_min)+' لـ '+fmt(S.set.topup_max)+' ج من حسابه.\nلو الرقم والمبلغ طابقوا رسالة التحويل، الرصيد هيتضاف لوحده. أي اختلاف هيستناك.','افتحه',f);else run(null,f);}
+function topS(id){
+  const t=S.tops.find(x=>x.id===id);if(!t)return;const m=t.pm,p=m&&m.p,w=waNum(t.c.whatsapp)||(t.method==='vodafone_cash'?waNum(t.sender):''),done=t.status==='paid';
+  sheet('<h3>شحن '+egp(t.amount)+' · '+bd(t.c.username)+'</h3><span class="pill '+TS[t.status][1]+'">'+TS[t.status][0]+'</span> <button class="lnk num" dir="ltr" onclick="copy(\''+esc(t.code)+'\')">'+esc(t.code)+'</button>'+
+   kv('رصيده دلوقتي',egp(t.c.balance))+kv('الطريقة',wname[t.method])+kv('المحوّل منه','<button class="lnk" dir="ltr" onclick="copy(\''+esc(t.sender)+'\')">'+esc(t.sender)+'</button>')+kv('وقت الطلب',fdate(t.at))+
+   (done?kv('اتضاف',egp(t.credited)+(t.auto?' · لوحده':''))+kv('وقت الإضافة',fdate(t.handled_at)):p?kv('التحويل اللي وصل',egp(p.amount)+' من '+bd(p.sender||'مش مكتوب')+' · '+ago(Date.parse(p.received_at)))+(t.ok?'':'<div class="note">'+topWhy(t)+'. راجعه قبل ما تضيف.</div>'):'<div class="note">مفيش تحويل وصل بالمبلغ ده ولا من الرقم ده على موبايل التحويلات.</div>')+
+   (t.note?kv('السبب',esc(t.note)):'')+
+   (done?'':'<div class="stack mt">'+field('ta','المبلغ اللي هيتضاف (ج)',p&&m.same?p.amount:t.amount,'inputmode="decimal"')+'</div><button class="btn p w" onclick="topGo(\''+t.id+'\',this)">أضف الرصيد</button>')+
+   '<div class="g2">'+(w?'<a class="btn" target="_blank" rel="noopener" href="https://wa.me/'+w+'">'+ic('chat')+'كلّمه</a>':'<button class="btn" disabled>مفيش رقم</button>')+(t.status==='pending'||t.status==='expired'?'<button class="btn d" onclick="topNo(\''+t.id+'\')">ارفض</button>':'<button class="btn" onclick="shut()">قفل</button>')+'</div>');
+}
+function topGo(id,btn){
+  const t=S.tops.find(x=>x.id===id),v=Number(latin($('ta').value)),p=t.pm&&t.pm.p;if(!(v>0&&v<=100000))return toast('اكتب مبلغ صحيح',true);
+  const f=async()=>{const r=await rpc('admin_topup_pay',{p_id:id,p_amount:v,p_inbox:p?p.id:null});Object.assign(t,{status:'paid',credited:v,auto:false,handled_at:new Date().toISOString()});t.c.balance=r.balance;
+    if(p){p.status='confirmed';p.order_id=t.code;if(p.twin&&p.twin.status==='new'){p.twin.status='ignored';rpc('admin_set_payment_status',{p_inbox:p.twin.id,p_status:'ignored'}).catch(()=>{});}}
+    build();topTell(t,'اتضاف '+fmt(v)+' ج، رصيده '+fmt(r.balance),'أهلاً '+t.c.username+' 👋\nاتضاف '+fmt(v)+' ج.م لرصيدك في العالمي Store ✅\nرصيدك دلوقتي '+fmt(r.balance)+' ج.م\nرقم الشحن: '+t.code);};
+  if(!p||(!t.pm.same&&!t.pm.eq))return ask('الفلوس وصلت فعلاً؟','مفيش تحويل مطابق على موبايل التحويلات. راجع محفظتك الأول.\nهيتضاف '+fmt(v)+' ج لرصيد '+esc(t.c.username)+'.','أيوه، أضفها',f);
+  if(v>p.amount)return ask('هتضيف أكتر من اللي وصل؟','وصل '+fmt(p.amount)+' ج، وإنت كاتب '+fmt(v)+' ج.','أيوه، أضفها',f);
+  run(btn,f);
+}
+function topTell(t,title,msg){tell({tgl:!!t.c.telegram_chat_id,phone:waNum(t.c.whatsapp),msg},'',title);}
+const TOPNO=['التحويل ما وصلش','المبلغ ناقص','رقم المحوّل مش مطابق'];
+function topNo(id){const t=S.tops.find(x=>x.id===id);
+  sheet('<h3>ترفض شحن '+egp(t.amount)+'؟</h3><p class="dim sm">العميل بيشوف السبب في حسابه. مفيش رصيد هيتضاف.</p><div class="why">'+TOPNO.map(w=>'<button aria-pressed="false" onclick="pick(this)">'+w+'</button>').join('')+'</div><input class="inp" id="rw" maxlength="300" placeholder="أو اكتب سبب تاني" oninput="document.querySelectorAll(\'.why button\').forEach(b=>b.setAttribute(\'aria-pressed\',b.textContent===this.value));$(\'rj\').disabled=!this.value.trim()"><div class="g2"><button class="btn d" id="rj" disabled>ارفض</button><button class="btn" onclick="topS(\''+id+'\')">رجوع</button></div>');
+  $('rj').onclick=e=>run(e.currentTarget,async()=>{const w=$('rw').value.trim();await rpc('admin_topup_reject',{p_id:id,p_reason:w});Object.assign(t,{status:'rejected',note:w,handled_at:new Date().toISOString()});build();topTell(t,'الشحن اترفض','أهلاً '+t.c.username+' 👋\nطلب شحن الرصيد '+t.code+' بمبلغ '+fmt(t.amount)+' ج.م ما اتأكدش.\nالسبب: '+w+'\nلو حوّلت فعلاً ابعتلنا صورة التحويل وهنراجعه.\nالعالمي Store');});
+}
 function phones(){sheet('<h3>موبايل استقبال التحويلات</h3><p class="dim sm">بيقرا رسايل المحفظة ويبعتها هنا لوحده</p><div class="card mt">'+(S.phones.map(d=>'<div class="row"><span class="ic">'+ic('phone')+'</span><span class="m"><b>'+bd(d.name)+'</b><small>'+(d.last_seen_at?'آخر اتصال '+ago(Date.parse(d.last_seen_at)):'لسه ما اتصلش')+'</small></span><button class="btn d" onclick="phDel(\''+d.id+'\')">فك</button></div>').join('')||'<div class="row dim">مفيش موبايل مربوط</div>')+'</div><div class="stack mt">'+field('pn','اسم الموبايل الجديد','','maxlength="60" placeholder="موبايلي"')+'</div><button class="btn p w" id="pa">اربط موبايل</button>');
   $('pa').onclick=e=>run(e.currentTarget,async()=>{const d=await rpc('admin_create_payment_device',{p_name:$('pn').value.trim()||'موبايلي'});await loadMoney();sheet('<h3>مفتاح الموبايل</h3><p class="dim sm">بيظهر مرة واحدة بس</p><div class="msg ltr" dir="ltr" style="word-break:break-all">'+esc(d.key)+'</div><a class="btn p w mt" href="alalmiepay://pair?key='+esc(d.key)+'">افتح التطبيق واربطه</a><div class="g2"><button class="btn" onclick="copy(\''+esc(d.key)+'\')">انسخ المفتاح</button><button class="btn" onclick="shut()">خلصت</button></div>');});}
 function phDel(id){ask('تفك ربط الموبايل؟','مش هيبعت تحويلات تاني لحد ما تربطه بمفتاح جديد.','فك الربط',async()=>{await rpc('admin_revoke_payment_device',{p_id:id});await loadMoney();toast('اتفك الربط');shut();},1);}
@@ -547,13 +599,13 @@ function supOp(id){
 }
 
 // ---------- start + live updates ----------
-const V={home,ord:orders,tool:tools,ppl:people,sup:supplier,set:settings};
+const V={home,ord:orders,tool:tools,ppl:people,sup:supplier,set:settings,top:tops};
 function ring(f){const o=f[f.length-1];toast(f.length>1?f.length+' طلبات جديدة':'طلب جديد: '+o.tool);try{const a=new (window.AudioContext||window.webkitAudioContext)(),x=a.createOscillator(),g=a.createGain();x.connect(g);g.connect(a.destination);x.frequency.value=880;g.gain.setValueAtTime(.15,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.35);x.start();x.stop(a.currentTime+.35);}catch(e){}if(navigator.vibrate)navigator.vibrate(120);}
 let busy=false;
 async function refresh(all,btn){
   if(busy)return;busy=true;if(btn)btn.classList.add('wait');
-  try{const n=S.pays.map(p=>p.id+p.status).join()+JSON.stringify([S.set,S.mnt,S.sup]);const ch=await loadOrders(all);await Promise.all([loadMoney(),loadSup()]);if(all||ch)await loadStock();if(all)await Promise.all([loadCatalog(),loadCodes()]);
-    const was=online;online=true;if(all||ch||!was||n!==S.pays.map(p=>p.id+p.status).join()+JSON.stringify([S.set,S.mnt,S.sup])){build();if(!sheetOn)draw();else nav();}if(all&&btn)toast('اتحدّث');}
+  try{const n=S.pays.map(p=>p.id+p.status).join()+JSON.stringify([S.set,S.mnt,S.sup,S.tops.map(t=>t.id+t.status)]);const ch=await loadOrders(all);await Promise.all([loadMoney(),loadSup()]);if(all||ch)await loadStock();if(all)await Promise.all([loadCatalog(),loadCodes()]);
+    const was=online;online=true;if(all||ch||!was||n!==S.pays.map(p=>p.id+p.status).join()+JSON.stringify([S.set,S.mnt,S.sup,S.tops.map(t=>t.id+t.status)])){build();if(!sheetOn)draw();else nav();}if(all&&btn)toast('اتحدّث');}
   catch(e){if(!ordersSession()&&!sheetOn)return location.replace('../');const was=online;online=false;if(was&&!sheetOn)draw();if(btn)toast(why(e),true);}
   finally{busy=false;if(btn&&btn.isConnected)btn.classList.remove('wait');}
 }
