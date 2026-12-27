@@ -27,6 +27,7 @@ nav.rail{position:fixed;inset:auto 0 0 0;z-index:20;background:var(--s1);border-
 nav.rail .brand,nav.rail .foot{display:none}
 nav.rail button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 0;border-radius:12px;color:var(--dim);font-size:12px;font-weight:600;position:relative}
 nav.rail button[aria-current=page]{color:var(--acc-s);background:var(--acc-bg)}
+nav.rail button.wide{display:none}
 .cnt{position:absolute;top:3px;inset-inline-start:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--bad);color:#fff;font-size:11px;line-height:18px;text-align:center;font-weight:700}
 main{padding:14px 14px 104px;max-width:1080px;width:100%;margin:0 auto}
 header.top{display:flex;align-items:center;gap:10px;margin-bottom:14px}
@@ -85,6 +86,7 @@ a{color:inherit;text-decoration:none}
 .rate input{width:76px;min-height:44px;text-align:center;border-radius:12px;border:1px solid var(--line);background:var(--s2);font-weight:800;font-size:18px}
 .auto{display:grid;gap:0}
 .stock{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:6px}.stock i{display:block;height:100%;background:var(--ok)}.stock i.lo{background:var(--bad)}
+.supm{text-align:end;white-space:nowrap}.supm small{display:block;font-size:12px}
 /* sheet */
 .ov{position:fixed;inset:0;background:rgba(5,6,10,.6);z-index:40;display:none;align-items:flex-end;justify-content:center}
 .ov.on{display:flex}
@@ -139,6 +141,7 @@ textarea,.inp{width:100%;border-radius:12px;border:1px solid var(--line);backgro
  nav.rail{position:sticky;inset:auto;top:0;height:100vh;border-top:0;border-inline-end:1px solid var(--line);display:flex;flex-direction:column;gap:4px;padding:18px 12px}
  nav.rail .brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:17px;padding:0 8px 16px}.brand img{width:34px;height:34px;border-radius:10px}
  nav.rail button{flex-direction:row;gap:12px;padding:11px 12px;font-size:15px}
+ nav.rail button.wide{display:flex}
  nav.rail .foot{display:block;margin-top:auto;padding:0 8px}
  .cnt{position:static;margin-inline-start:auto}
  main{padding:22px 28px 40px}
