@@ -20,8 +20,22 @@ const authStore={
 };
 const catalogSb=supabase.createClient(CATALOG_URL,CATALOG_KEY,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'alalmie_catalog_admin',storage:authStore}});
 
+// A username goes to the server together with the password, and the server answers with the session, so the admin's
+// email is never handed out. The older way (ask for the email first) is kept below only until the new one is proven.
 async function catalogLogin(user,pass){
   let email=user;
+  if(!user.includes('@')){
+    let d={};
+    try{
+      const r=await fetch(CATALOG_URL+'/functions/v1/username-login',{method:'POST',headers:{apikey:CATALOG_KEY,'Content-Type':'application/json'},body:JSON.stringify({username:user.toLowerCase(),password:pass})});
+      if(r.ok)d=await r.json();
+    }catch(e){}
+    if(d.access_token&&d.refresh_token){
+      const {error}=await catalogSb.auth.setSession({access_token:d.access_token,refresh_token:d.refresh_token});
+      if(error)throw error;
+      return;
+    }
+  }
   if(!user.includes('@')){
     const {data,error}=await catalogSb.rpc('admin_login_email',{p_username:user});
     if(error||!data)throw new Error('bad');
