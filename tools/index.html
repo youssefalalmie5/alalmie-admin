@@ -533,15 +533,7 @@ $('loginForm').addEventListener('submit',async e=>{
   try{
     const u=$('lUser').value.trim(),p=$('lPass').value;
     localStorage.setItem(REMEMBER_KEY,$('lRemember').checked?'1':'0');
-    let email=u;
-    if(!u.includes('@')){
-      const {data,error}=await sb.rpc('admin_login_email',{p_username:u});
-      if(error)throw error;
-      if(!data)throw new Error('bad');
-      email=data;
-    }
-    const {error}=await sb.auth.signInWithPassword({email,password:p});
-    if(error)throw error;
+    await catalogLogin(u,p);   // ../shared.js
     $('lPass').value='';
     await route();
   }catch(err){$('lErr').textContent='اسم المستخدم أو كلمة السر غلط';}
