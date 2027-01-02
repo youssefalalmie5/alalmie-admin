@@ -110,6 +110,7 @@ ol.steps{padding-right:18px;color:var(--dim);font-size:13px;margin-top:8px}
     <h1>الإدارة مش راضية تفتح</h1>
     <div class="sub" id="hubNote"></div>
     <button class="btn main block" style="margin-top:14px" onclick="location.reload()">جرّب تاني</button>
+    <button class="btn block" style="margin-top:6px" onclick="openSecurity()">وحّد كلمة السر</button>
     <button class="btn block" style="margin-top:6px" onclick="signOutAll()">خروج وادخل تاني</button>
   </div>
 </div>
@@ -117,8 +118,21 @@ ol.steps{padding-right:18px;color:var(--dim);font-size:13px;margin-top:8px}
 <!-- security: authenticator devices -->
 <div class="sheet hidden" id="vSec">
   <div class="in">
-    <div class="sheet-hdr"><button class="icon-btn" onclick="closeSecurity()">✕</button><h2>الأمان — أجهزة المصادقة</h2></div>
+    <div class="sheet-hdr"><button class="icon-btn" onclick="closeSecurity()">✕</button><h2>الأمان</h2></div>
+    <form class="sec" id="passForm" style="margin-bottom:12px">
+      <b>🔑 كلمة السر</b>
+      <div class="muted">بتتغيّر في الإدارة وفي حسابك على الموقع مع بعض. لو غيّرتها من الموقع، اكتب الجديدة هنا عشان الاتنين يبقوا زي بعض.</div>
+      <label class="f" for="pNew">كلمة السر الجديدة</label>
+      <input id="pNew" type="password" autocomplete="new-password" dir="ltr" required>
+      <label class="f" for="pNew2">اكتبها تاني</label>
+      <input id="pNew2" type="password" autocomplete="new-password" dir="ltr" required>
+      <label class="f" for="pCode">كود الإدارة من تطبيق المصادقة</label>
+      <input id="pCode" class="code-in" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required>
+      <button class="btn main block" style="margin-top:14px" id="pBtn">✓ غيّر كلمة السر</button>
+      <div class="err" id="pErr" role="alert"></div>
+    </form>
     <div class="sec">
+      <b>📱 أجهزة المصادقة</b>
       <div class="muted">لو الموبايل ضاع، أي جهاز مربوط تاني يقدر يدخلك. يُفضّل تربط جهازين.</div>
       <div id="secList"></div>
       <button class="btn block" style="margin-top:12px" onclick="startEnroll(true)">+ ربط جهاز تاني</button>
@@ -222,6 +236,14 @@ $('eBtn').addEventListener('click',async()=>{
   }catch(err){$('eErr').textContent='الكود غلط أو انتهى — جرّب الكود الجديد';}
   $('eBtn').disabled=false;
 });
+// the code is right if any of the linked devices accepts it
+async function codeOk(list,code){
+  for(const f of (list.totp||[]).filter(f=>f.status==='verified')){
+    const {error}=await catalogSb.auth.mfa.challengeAndVerify({factorId:f.id,code});
+    if(!error)return true;
+  }
+  return false;
+}
 $('mfaForm').addEventListener('submit',async e=>{
   e.preventDefault();
   const code=$('mCode').value.replace(/\D/g,'');
@@ -230,12 +252,7 @@ $('mfaForm').addEventListener('submit',async e=>{
   try{
     const {data:list,error:le}=await catalogSb.auth.mfa.listFactors();
     if(le)throw le;
-    let ok=false;
-    for(const f of (list.totp||[]).filter(f=>f.status==='verified')){
-      const {error}=await catalogSb.auth.mfa.challengeAndVerify({factorId:f.id,code});
-      if(!error){ok=true;break;}
-    }
-    if(!ok)throw new Error('bad');
+    if(!await codeOk(list,code))throw new Error('bad');
     $('mCode').value='';
     await route();
   }catch(err){$('mErr').textContent='الكود غلط أو انتهى — جرّب الكود الجديد';}
@@ -264,6 +281,47 @@ async function removeFactor(id){
   await catalogSb.auth.refreshSession();
   toast('اتشال الجهاز');openSecurity();
 }
+// One password for both servers. The orders server goes first: if it refuses, nothing has changed. A server that
+// already has this password counts as done, so pressing the button again finishes a change that stopped half way.
+const samePass=e=>/same_password|different from the old/i.test(typeof e==='string'?e:(e.code||'')+' '+(e.message||''));
+async function setOrdersPassword(p){
+  let s=ordersSession();
+  if(s)try{s=await ordersFresh(s);}catch(e){if(ordersSession())throw e;s=null;}
+  if(s){
+    const x=await _ordersFetch(ORDERS_URL+'/auth/v1/user',{method:'PUT',headers:{apikey:ORDERS_KEY,'Content-Type':'application/json',Authorization:'Bearer '+s.access_token},body:JSON.stringify({password:p})});
+    const d=JSON.stringify(x.data);
+    if(x.r.ok||samePass(d))return;
+    if(x.r.status!==401&&x.r.status!==403)throw new Error(/weak/i.test(d)?'كلمة السر دي ضعيفة، اختار واحدة أقوى.':'سيرفر الطلبات رفض التغيير ('+x.r.status+').');
+  }
+  // the orders sign-in has ended (its password was changed from the store): this has to be the one it has now
+  const {data}=await catalogSb.auth.getUser();
+  const login=localStorage.getItem('alalmie_admin_user')||data?.user?.email||'';
+  try{await ordersLogin(login,p,rememberOn());}
+  catch(e){throw new Error(/مطابقين/.test(e.reason||'')?'دي مش كلمة سر حسابك على الموقع. اكتب اللي بتدخل بيها الموقع دلوقتي.':(e.reason||'سيرفر الطلبات ما ردّش.'));}
+}
+$('passForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const p=$('pNew').value,code=$('pCode').value.replace(/\D/g,''),err=m=>{$('pErr').textContent=m;};
+  err('');
+  if(p.length<8)return err('كلمة السر لازم تكون 8 حروف أو أكتر');
+  if(p!==$('pNew2').value)return err('كلمتين السر مش زي بعض');
+  if(code.length!==6)return err('اكتب الـ 6 أرقام');
+  $('pBtn').disabled=true;
+  let ordersDone=false;
+  try{
+    const {data:list,error:le}=await catalogSb.auth.mfa.listFactors();
+    if(le)throw new Error('مشكلة في الاتصال، جرّب تاني.');
+    if(!await codeOk(list,code))throw new Error('الكود غلط أو انتهى، جرّب الكود الجديد.');
+    await setOrdersPassword(p);ordersDone=true;
+    const {error}=await catalogSb.auth.updateUser({password:p});
+    if(error&&!samePass(error))throw new Error(error.code==='weak_password'?'كلمة السر دي ضعيفة، اختار واحدة أقوى.':'سيرفر الأدوات ما قبلش التغيير، دوس الزرار تاني.');
+    $('passForm').reset();localStorage.removeItem('alalmie_orders_fail');
+    toast('✓ كلمة السر بقت واحدة في الإدارة والموقع');
+    await openOrders();
+    if(ordersUnlocked(ordersSession()))setTimeout(()=>location.replace('app/'),1600);
+  }catch(x){err((ordersDone?'حسابك على الموقع بقى بالجديدة، والإدارة لسه بالقديمة. ':'ما اتغيّرش حاجة. ')+(x.reason||x.message||x));}
+  $('pBtn').disabled=false;
+});
 async function signOutAll(){
   await signOutEverything();closeSecurity(true);
   secOnly=false;sessionStorage.removeItem('alalmie_app_at');
